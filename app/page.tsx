@@ -75,6 +75,8 @@ type Task = {
   notes: string
   completed: boolean
   completedAt: string | null
+  archived: boolean
+  archivedAt: string | null
   noteEntries: NoteEntry[]
   dayNotes: DayNoteMeta[]
 }
@@ -175,7 +177,7 @@ export default function GanttPage() {
   const [loginError,     setLoginError]     = useState('')
   const [showTaskModal,  setShowTaskModal]  = useState(false)
   const [editingTask,    setEditingTask]    = useState<Task | null>(null)
-  const [form,           setForm]           = useState<{name:string;startDate:string;duration:number|'';notes:string;changeNote:string;completed:boolean;completedAt:string}>({name:'',startDate:'',duration:5,notes:'',changeNote:'',completed:false,completedAt:''})
+  const [form,           setForm]           = useState<{name:string;startDate:string;duration:number|'';notes:string;changeNote:string;completed:boolean;completedAt:string;archived:boolean}>({name:'',startDate:'',duration:5,notes:'',changeNote:'',completed:false,completedAt:'',archived:false})
   const [expandedNames,  setExpandedNames]  = useState<Set<string>>(new Set())
   const [showDateCols,   setShowDateCols]   = useState(false)
   const [infoTaskId,     setInfoTaskId]     = useState<string | null>(null)
@@ -197,6 +199,7 @@ export default function GanttPage() {
   const [showJuntasList, setShowJuntasList] = useState(false)
   const [meetings,       setMeetings]       = useState<Meeting[]>([])
   const [meetingsLoading,setMeetingsLoading]= useState(false)
+  const [showArchivedList, setShowArchivedList] = useState(false)
 
   useEffect(() => {
     setMounted(true)
@@ -215,7 +218,11 @@ export default function GanttPage() {
   }, [])
 
   // ── Date columns ────────────────────────────────────────────────────────────
-  const allYMDs = tasks.flatMap(t => [t.startDate, endDateOf(t.startDate, t.duration)])
+  // Archived tasks are hidden from the chart; they're listed in the archive modal.
+  const archivedTasks = tasks.filter(t => t.archived)
+  const visibleTasks  = tasks.filter(t => !t.archived)
+
+  const allYMDs = visibleTasks.flatMap(t => [t.startDate, endDateOf(t.startDate, t.duration)])
   const minYMD  = allYMDs.length ? allYMDs.reduce((a,b) => a<b?a:b) : todayYMD()
   const maxYMD  = allYMDs.length ? allYMDs.reduce((a,b) => a>b?a:b) : todayYMD()
 
@@ -265,13 +272,13 @@ export default function GanttPage() {
     } else { setLoginError('Contraseña incorrecta.') }
   }
   const handleLogout = () => { setIsLoggedIn(false); sessionStorage.removeItem('gantt_auth') }
-  const openAdd = () => { setEditingTask(null); setForm({name:'',startDate:todayYMD(),duration:5 as number|'',notes:'',changeNote:'',completed:false,completedAt:''}); setShowTaskModal(true) }
-  const openEdit = (t: Task) => { setEditingTask(t); setForm({name:t.name,startDate:t.startDate,duration:t.duration,notes:t.notes,changeNote:'',completed:t.completed,completedAt:t.completedAt ?? ''}); setShowTaskModal(true) }
+  const openAdd = () => { setEditingTask(null); setForm({name:'',startDate:todayYMD(),duration:5 as number|'',notes:'',changeNote:'',completed:false,completedAt:'',archived:false}); setShowTaskModal(true) }
+  const openEdit = (t: Task) => { setEditingTask(t); setForm({name:t.name,startDate:t.startDate,duration:t.duration,notes:t.notes,changeNote:'',completed:t.completed,completedAt:t.completedAt ?? '',archived:t.archived}); setShowTaskModal(true) }
   const saveTask = async () => {
     if (!form.name.trim()) return
     const dur = Number(form.duration)
     if (!dur || dur < 1) return
-    const payload = { name: form.name, startDate: form.startDate, duration: dur, notes: form.notes, completed: form.completed, completedAt: form.completedAt }
+    const payload = { name: form.name, startDate: form.startDate, duration: dur, notes: form.notes, completed: form.completed, completedAt: form.completedAt, archived: form.completed && form.archived }
     if (editingTask) {
       await fetch(`/api/tasks/${editingTask.id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -297,6 +304,20 @@ export default function GanttPage() {
     if (!confirm('¿Eliminar esta tarea?')) return
     await fetch(`/api/tasks/${id}`, { method: 'DELETE' })
     setTasks(prev => prev.filter(t => t.id !== id))
+  }
+  const setTaskArchived = async (id: string, archived: boolean) => {
+    const res = await fetch(`/api/tasks/${id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ archived }),
+    })
+    if (!res.ok) {
+      const err = await res.json().catch(() => null)
+      console.error('No se pudo actualizar el archivado:', err?.error ?? res.status)
+      return false
+    }
+    const saved: Task = await res.json()
+    setTasks(prev => prev.map(t => t.id === id ? { ...t, archived: saved.archived, archivedAt: saved.archivedAt } : t))
+    return true
   }
   const toggleNameExpanded = (id: string) => { setExpandedNames(prev => { const n=new Set(prev); n.has(id)?n.delete(id):n.add(id); return n }) }
   const infoTask = tasks.find(t => t.id === infoTaskId) ?? null
@@ -528,6 +549,22 @@ export default function GanttPage() {
           </div>
         </div>
         <div style={{ display:'flex', alignItems:'center', gap:'10px' }}>
+          <button
+            onClick={() => setShowArchivedList(true)}
+            title="Tareas archivadas"
+            aria-label="Tareas archivadas"
+            style={{
+              background:'transparent', color:P.textDim,
+              border:'1px solid #3a3a3a', borderRadius:'7px', padding:'7px 10px',
+              cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center',
+            }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="2" y="3" width="20" height="5" rx="1" />
+              <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+              <path d="M10 12h4" />
+            </svg>
+          </button>
           {isLoggedIn && (
             <button onClick={openJuntasList} style={{
               background:'transparent', color:P.textDim, border:'1px solid #3a3a3a',
@@ -563,7 +600,7 @@ export default function GanttPage() {
         gap:'6px 22px', alignItems:'center', flexShrink:0,
       }}>
         <span style={{ fontSize:'12px', color:P.textDim, marginRight:'6px' }}>
-          {tasks.length} {tasks.length===1?'tarea':'tareas'}
+          {visibleTasks.length} {visibleTasks.length===1?'tarea':'tareas'}
           {dayColumns.length > 0 && ` · ${fmtCell(minYMD,'short')} → ${fmtCell(maxYMD,'short')}`}
         </span>
         <div style={{ width:'1px', height:'14px', background:'#333', flexShrink:0 }} />
@@ -676,7 +713,7 @@ export default function GanttPage() {
                 </tr>
               </thead>
               <tbody>
-                {tasks.map((task, idx) => {
+                {visibleTasks.map((task, idx) => {
                   const rowBg = idx % 2 === 0 ? P.rowEven : P.rowOdd
                   const endYMD = endDateOf(task.startDate, task.duration)
                   const num = String(idx+1).padStart(2,'0')
@@ -828,7 +865,7 @@ export default function GanttPage() {
               </tbody>
             </table>
 
-            {tasks.length === 0 && (
+            {visibleTasks.length === 0 && (
               <div style={{ padding:'50px 20px', textAlign:'center', color:P.textDim }}>
                 <p style={{ fontSize:'15px', marginBottom:'18px' }}>No hay tareas.</p>
                 {isLoggedIn && <button onClick={openAdd} style={btnGold()}>+ Agregar tarea</button>}
@@ -900,6 +937,26 @@ export default function GanttPage() {
                   }}>
                     ✓ Completada{infoTask.completedAt ? ` el ${fmtCell(infoTask.completedAt, 'long')}` : ''}
                   </span>
+                )}
+                {infoTask.archived && (
+                  <span style={{
+                    display:'inline-block', marginTop:'8px', marginLeft:'6px',
+                    background:'#71717a12', border:'1px solid #71717a88',
+                    borderRadius:'10px', padding:'2px 8px',
+                    color:'#a1a1aa', fontSize:'11px', fontWeight:'600',
+                  }}>
+                    Archivada
+                  </span>
+                )}
+                {isLoggedIn && infoTask.completed && (
+                  <div style={{ marginTop:'10px' }}>
+                    <button
+                      onClick={async () => { if (await setTaskArchived(infoTask.id, !infoTask.archived)) closeInfoModal() }}
+                      style={{ background:'transparent', color:P.textDim, border:'1px solid #3a3a3a', borderRadius:'5px', padding:'5px 12px', fontSize:'12px', fontWeight:'600', cursor:'pointer' }}
+                    >
+                      {infoTask.archived ? 'Desarchivar tarea' : 'Archivar tarea'}
+                    </button>
+                  </div>
                 )}
               </div>
               <button onClick={closeInfoModal} style={{ background:'none', border:'none', color:P.textDim, cursor:'pointer', fontSize:'20px', lineHeight:1, padding:'0 2px', flexShrink:0 }}>✕</button>
@@ -1065,6 +1122,47 @@ export default function GanttPage() {
       )}
 
       {/* ── Ver juntas modal (admin) ─────────────────────────────────────────── */}
+      {showArchivedList && (
+        <div style={overlay} onClick={()=>setShowArchivedList(false)}>
+          <div style={{ ...modal, width:'520px', maxHeight:'80vh', overflowY:'auto' }} onClick={e=>e.stopPropagation()}>
+            <div style={{ display:'flex', alignItems:'center', gap:'12px', marginBottom:'20px' }}>
+              <div style={{ width:'3px', height:'26px', background:`linear-gradient(180deg,${P.goldLight},${P.goldDark})`, borderRadius:'2px' }} />
+              <h2 style={{ color:P.gold, fontSize:'18px', fontWeight:'700', letterSpacing:'1px' }}>TAREAS ARCHIVADAS</h2>
+            </div>
+            {archivedTasks.length === 0 ? (
+              <p style={{ color:P.textDim, fontSize:'13px' }}>No hay tareas archivadas.</p>
+            ) : (
+              <div style={{ display:'flex', flexDirection:'column', gap:'10px' }}>
+                {archivedTasks.map(t => (
+                  <div key={t.id} style={{ background:P.surface3, border:'1px solid #333', borderRadius:'8px', padding:'12px 14px', display:'flex', justifyContent:'space-between', alignItems:'center', gap:'10px' }}>
+                    <div style={{ flex:1, minWidth:0 }}>
+                      <p style={{ color:P.text, fontSize:'14px', fontWeight:'700', wordBreak:'break-word' }}>{t.name}</p>
+                      <p style={{ color:P.textDim, fontSize:'12px', marginTop:'2px' }}>
+                        {fmtCell(t.startDate,'long')} → {fmtCell(endDateOf(t.startDate, t.duration),'long')}
+                      </p>
+                      {t.completedAt && (
+                        <p style={{ color:'#4ade80', fontSize:'12px', marginTop:'4px', fontWeight:'600' }}>✓ Completada el {fmtCell(t.completedAt,'long')}</p>
+                      )}
+                    </div>
+                    {isLoggedIn && (
+                      <button onClick={()=>setTaskArchived(t.id, false)} style={{ background:'transparent', color:P.gold, border:`1px solid ${P.goldDark}`, borderRadius:'4px', padding:'5px 10px', fontSize:'12px', fontWeight:'600', cursor:'pointer', flexShrink:0 }}>
+                        Desarchivar
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {!isLoggedIn && archivedTasks.length > 0 && (
+              <p style={{ color:'#555', fontSize:'12px', marginTop:'14px' }}>Inicia sesión para desarchivar tareas.</p>
+            )}
+            <div style={{ display:'flex', marginTop:'20px' }}>
+              <button onClick={()=>setShowArchivedList(false)} style={btnGhost(true)}>Cerrar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showJuntasList && (
         <div style={overlay} onClick={()=>setShowJuntasList(false)}>
           <div style={{ ...modal, width:'500px', maxHeight:'80vh', overflowY:'auto' }} onClick={e=>e.stopPropagation()}>
@@ -1328,7 +1426,7 @@ export default function GanttPage() {
                     checked={form.completed}
                     onChange={e => {
                       const checked = e.target.checked
-                      setForm(p => ({ ...p, completed: checked, completedAt: checked ? (p.completedAt || todayYMD()) : '' }))
+                      setForm(p => ({ ...p, completed: checked, completedAt: checked ? (p.completedAt || todayYMD()) : '', archived: checked ? p.archived : false }))
                     }}
                     style={{ width:'16px', height:'16px', accentColor:'#16a34a', cursor:'pointer' }}
                   />
@@ -1340,6 +1438,16 @@ export default function GanttPage() {
                     <input type="date" value={form.completedAt}
                       onChange={e=>setForm(p=>({...p,completedAt:e.target.value}))}
                       style={{...inp, borderColor:'#16a34a'}} />
+                    <label style={{ display:'flex', alignItems:'center', gap:'8px', marginTop:'14px', cursor:'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={form.archived}
+                        onChange={e => { const checked = e.target.checked; setForm(p => ({ ...p, archived: checked })) }}
+                        style={{ width:'16px', height:'16px', accentColor:P.gold, cursor:'pointer' }}
+                      />
+                      <span style={{ fontSize:'13px', color:P.text, fontWeight:'600' }}>Marcar como archivada</span>
+                      <span style={{ fontSize:'11px', color:'#555' }}>(se oculta del cronograma)</span>
+                    </label>
                   </>
                 )}
               </>

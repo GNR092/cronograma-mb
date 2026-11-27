@@ -16,6 +16,8 @@ model Task {
   notes       String    @default("")
   completed   Boolean   @default(false)
   completedAt String?
+  archived    Boolean   @default(false)
+  archivedAt  DateTime?
   noteEntries Note[]
   dayNotes    DayNote[]
   createdAt   DateTime  @default(now())
