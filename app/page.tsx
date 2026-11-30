@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { parseLocal, toYMD, endDateOf, todayYMD } from '@/lib/dates'
 import { downloadTaskReport, type ReportTask } from '@/lib/taskReport'
 
@@ -200,6 +200,26 @@ export default function GanttPage() {
       .then((data: Task[]) => setTasks(data.map(t => ({ ...t, noteEntries: t.noteEntries ?? [], dayNotes: t.dayNotes ?? [] }))))
       .catch(() => setTasks([]))
   }, [])
+
+  // Over the timeline (months, dates, bars) the mouse wheel scrolls sideways:
+  // down → right, up → left. Over the task columns it still scrolls the rows.
+  // Native listener because React's onWheel is passive and can't preventDefault.
+  const ganttRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = ganttRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.shiftKey) return                 // zoom / native sideways scroll
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return // trackpad already scrolls sideways
+      if (!(e.target as Element).closest('[data-timeline]')) return
+      const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * el.clientWidth : e.deltaY
+      const before = el.scrollLeft
+      el.scrollLeft += step
+      if (el.scrollLeft !== before) e.preventDefault()
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [mounted])
 
   // Close the image preview modal with Escape
   useEffect(() => {
@@ -649,7 +669,7 @@ export default function GanttPage() {
       {/* ── Gantt — one table: info columns pinned, headings pinned, rows scroll ── */}
       <div style={{ flex:1, minHeight:0, padding:'16px 20px 20px' }}>
         <div style={{ position:'relative', height:'100%' }}>
-          <div style={{
+          <div ref={ganttRef} style={{
             height:'100%',
             border:`1px solid #2a2a2a`,
             borderRadius:'6px',
@@ -673,7 +693,7 @@ export default function GanttPage() {
                   {monthGroups.map(grp => {
                     const even = isEvenMonth(grp.firstYmd)
                     return (
-                      <th key={grp.firstYmd} colSpan={grp.count} style={{
+                      <th key={grp.firstYmd} colSpan={grp.count} data-timeline style={{
                         ...pin(null, 0, 4),
                         background: even ? '#1f1f1f' : '#231f10',
                         color: even ? '#7a7a7a' : '#b09840',
@@ -701,7 +721,7 @@ export default function GanttPage() {
                     const weekend = isWeekend(ymd)
                     const even    = isEvenMonth(ymd)
                     return (
-                      <th key={ymd} style={{
+                      <th key={ymd} data-timeline style={{
                         ...pin(null, HDR1_H, 4),
                         background: today ? P.todayBg : weekend
                           ? (even ? P.mAWknd : P.mBWknd)
@@ -833,7 +853,7 @@ export default function GanttPage() {
                         const isLast    = active && (i===dayColumns.length-1 || !isActive(task, dayColumns[i+1]))
                         const clickable = active && (isLoggedIn || hasNote)
                         return (
-                          <td key={ymd}
+                          <td key={ymd} data-timeline
                             onClick={e => { if (clickable) { e.stopPropagation(); openDayCell(task, ymd) } }}
                             style={{
                               padding:0,
