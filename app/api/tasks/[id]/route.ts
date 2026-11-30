@@ -2,6 +2,26 @@ import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 
+// Full task detail for the PDF report: every day note's title/text, but only a
+// count of its files (the files themselves are heavy base64 and not needed).
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const task = await prisma.task.findUnique({
+    where: { id },
+    include: {
+      noteEntries: { orderBy: { createdAt: 'asc' } },
+      dayNotes: {
+        orderBy: { date: 'asc' },
+        select: { id: true, date: true, title: true, text: true, author: true, _count: { select: { files: true } } },
+      },
+    },
+  })
+  if (!task) {
+    return NextResponse.json({ error: 'Tarea no encontrada.' }, { status: 404 })
+  }
+  return NextResponse.json(task)
+}
+
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const body = await req.json()

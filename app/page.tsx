@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { parseLocal, toYMD, endDateOf, todayYMD } from '@/lib/dates'
+import { downloadTaskReport, type ReportTask } from '@/lib/taskReport'
 
 // ── Palette ───────────────────────────────────────────────────────────────────
 const P = {
@@ -148,6 +149,14 @@ function btnGhost(flex?: boolean): React.CSSProperties {
   }
 }
 
+function DownloadIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" />
+    </svg>
+  )
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function GanttPage() {
   const [tasks,          setTasks]          = useState<Task[]>([])
@@ -181,6 +190,7 @@ export default function GanttPage() {
   const [meetings,       setMeetings]       = useState<Meeting[]>([])
   const [meetingsLoading,setMeetingsLoading]= useState(false)
   const [showArchivedList, setShowArchivedList] = useState(false)
+  const [pdfLoadingId,   setPdfLoadingId]   = useState<string | null>(null)
 
   useEffect(() => {
     setMounted(true)
@@ -307,6 +317,21 @@ export default function GanttPage() {
   const infoTask = tasks.find(t => t.id === infoTaskId) ?? null
   const openInfoModal = (id: string) => { setInfoTaskId(id); setColorMenuOpen(false) }
   const closeInfoModal = () => { setInfoTaskId(null); setColorMenuOpen(false) }
+  const downloadPdf = async (id: string) => {
+    if (pdfLoadingId) return
+    setPdfLoadingId(id)
+    try {
+      const res = await fetch(`/api/tasks/${id}`)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const full: ReportTask = await res.json()
+      await downloadTaskReport(full)
+    } catch (err) {
+      console.error('No se pudo generar el PDF:', err)
+      alert('No se pudo generar el PDF. Intenta de nuevo.')
+    } finally {
+      setPdfLoadingId(null)
+    }
+  }
 
   // ── Juntas ───────────────────────────────────────────────────────────────────
   const openJuntaModal  = () => { setJuntaForm({ name:'', reason:'', date:'', time:'' }); setJuntaSaved(false); setShowJuntaModal(true) }
@@ -932,6 +957,23 @@ export default function GanttPage() {
                     Archivada
                   </span>
                 )}
+                <div style={{ marginTop:'12px' }}>
+                  <button
+                    onClick={() => downloadPdf(infoTask.id)}
+                    disabled={pdfLoadingId !== null}
+                    title="Descargar un PDF con todas las fechas y descripciones de la tarea"
+                    style={{
+                      display:'inline-flex', alignItems:'center', gap:'7px',
+                      background:`linear-gradient(135deg,${P.gold},${P.goldDark})`, color:P.textDark,
+                      border:'none', borderRadius:'6px', padding:'7px 14px',
+                      fontSize:'12px', fontWeight:'700',
+                      cursor: pdfLoadingId ? 'wait' : 'pointer', opacity: pdfLoadingId ? 0.6 : 1,
+                    }}
+                  >
+                    <DownloadIcon />
+                    {pdfLoadingId === infoTask.id ? 'Generando PDF…' : 'Descargar PDF'}
+                  </button>
+                </div>
                 {isLoggedIn && infoTask.completed && (
                   <div style={{ marginTop:'10px' }}>
                     <button
