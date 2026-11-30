@@ -210,6 +210,9 @@ export default function GanttPage() {
   const dayColumns: string[] = []
   const cur = parseLocal(minYMD), endD = parseLocal(maxYMD)
   while (cur <= endD) { dayColumns.push(toYMD(cur)); cur.setDate(cur.getDate()+1) }
+  // The timeline runs right-to-left: the latest date (due dates) comes first,
+  // right after the task columns, and each bar grows toward its start on the right.
+  dayColumns.reverse()
 
   // ── Month color helpers ─────────────────────────────────────────────────────
   const monthIndexMap = new Map<string, number>()
@@ -582,7 +585,7 @@ export default function GanttPage() {
       }}>
         <span style={{ fontSize:'12px', color:P.textDim, marginRight:'6px' }}>
           {visibleTasks.length} {visibleTasks.length===1?'tarea':'tareas'}
-          {dayColumns.length > 0 && ` · ${fmtCell(minYMD,'short')} → ${fmtCell(maxYMD,'short')}`}
+          {dayColumns.length > 0 && ` · ${fmtCell(maxYMD,'short')} ← ${fmtCell(minYMD,'short')}`}
         </span>
         <div style={{ width:'1px', height:'14px', background:'#333', flexShrink:0 }} />
         {([
