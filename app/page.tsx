@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { parseLocal, toYMD, endDateOf, todayYMD } from '@/lib/dates'
 
 // ── Palette ───────────────────────────────────────────────────────────────────
 const P = {
@@ -84,27 +85,7 @@ type PendingNote = { author: string; color: NoteColor; text: string }
 const BLANK_PENDING: PendingNote = { author: '', color: 'purple', text: '' }
 type Meeting = { id: string; name: string; reason: string; date: string; time: string; createdAt: string }
 
-// ── Date helpers ──────────────────────────────────────────────────────────────
-function parseLocal(ymd: string): Date {
-  const [y, m, d] = ymd.split('-').map(Number)
-  return new Date(y, m - 1, d)
-}
-function toYMD(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
-}
-// Counts business days only (Mon–Fri); day 1 = startDate
-function endDateOf(start: string, dur: number): string {
-  const d = parseLocal(start)
-  let count = 1
-  while (count < dur) {
-    d.setDate(d.getDate() + 1)
-    const dow = d.getDay()
-    if (dow !== 0 && dow !== 6) count++
-  }
-  return toYMD(d)
-}
-function todayYMD(): string { return toYMD(new Date()) }
-
+// ── Date labels ───────────────────────────────────────────────────────────────
 const MONTH_ES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre']
 const MONTH_AB = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']
 const DAY_AB   = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb']
