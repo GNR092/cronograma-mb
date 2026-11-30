@@ -141,7 +141,10 @@ const PASSWORD = 'admin123'
 const MAX_FILE_SIZE_MB = 50
 
 // ── Left-panel column widths ───────────────────────────────────────────────────
-const W = { num: 44, name: 270, start: 96, days: 64, end: 96, actions: 150 }
+// Multiples of 4px: at 125/150/175 % display scaling every column edge then lands on a
+// whole device pixel, so the pinned columns' gold divider lines up with the one under
+// the table instead of being rounded half a pixel off.
+const W = { num: 44, name: 272, start: 96, days: 64, end: 96, actions: 152 }
 
 // ── Shared styles ─────────────────────────────────────────────────────────────
 const inp: React.CSSProperties = {
@@ -288,7 +291,6 @@ export default function GanttPage() {
   const [infoTaskId,     setInfoTaskId]     = useState<string | null>(null)
   const [colorMenuOpen,  setColorMenuOpen]  = useState(false)
   const [mounted,        setMounted]        = useState(false)
-  const [dateFormat,     setDateFormat]     = useState<'short'|'long'>('short')
   const [activeDayCell,  setActiveDayCell]  = useState<{ task: Task; date: string } | null>(null)
   const [activeDayNote,  setActiveDayNote]  = useState<DayNoteFull | null>(null)
   const [dayNoteLoading, setDayNoteLoading] = useState(false)
@@ -322,32 +324,87 @@ export default function GanttPage() {
       .catch(() => setTasks([]))
   }, [])
 
-  // Wheel / touchpad over the chart (Photoshop-style):
+  // Wheel / touchpad (Photoshop-style):
   //  - plain scroll only moves the rows up and down, even if the touchpad
   //    gesture drifts sideways;
-  //  - Ctrl + scroll moves the timeline sideways: up → left, down → right.
-  //    It also keeps the browser from zooming while the pointer is on the chart.
-  // Native listener because React's onWheel is passive and can't preventDefault.
+  //  - Ctrl + scroll (or Shift + scroll) moves the timeline sideways:
+  //    up → left, down → right, wherever the pointer is, and the page never zooms.
+  // Native window listener because React's onWheel is passive and can't preventDefault.
+  // The chart hides its own horizontal scrollbar (overflow-x: hidden still allows
+  // scrollLeft); a separate bar under the timeline, starting at the gold divider,
+  // stays in sync with it — see hScrollRef below.
   const ganttRef = useRef<HTMLDivElement>(null)
+  const hScrollRef = useRef<HTMLDivElement>(null)
+  const [ganttViewW, setGanttViewW] = useState(0)
   useEffect(() => {
     const el = ganttRef.current
     if (!el) return
+    // Inside an open modal (overlays are position:fixed) the wheel behaves normally.
+    const inModal = (node: EventTarget | null) => {
+      for (let n = node instanceof Element ? node : null; n; n = n.parentElement)
+        if (getComputedStyle(n).position === 'fixed') return true
+      return false
+    }
+    // Smooth sideways scrolling: each wheel step moves a target, and every frame the
+    // chart glides a fixed share of the remaining distance toward it (ease-out).
+    // Quick successive steps keep extending the same glide instead of stuttering.
+    let target = 0, raf = 0, lastTime = 0, written = 0
+    const glide = (now: number) => {
+      // ~22 % of the remaining distance per 60 fps frame, adjusted to the real frame time.
+      const dt = lastTime ? Math.min(now - lastTime, 50) : 16.7
+      lastTime = now
+      // Someone else moved it (scrollbar drag, keyboard): stop and let them win.
+      if (Math.abs(el.scrollLeft - written) > 2) { raf = 0; return }
+      const cur = el.scrollLeft
+      const step = (target - cur) * (1 - Math.pow(0.78, dt / 16.7))
+      if (Math.abs(target - cur) < 1) { el.scrollLeft = target; raf = 0; return }
+      el.scrollLeft = cur + step
+      // scrollLeft snaps to device pixels; if this step was too small to move, finish.
+      if (el.scrollLeft === cur) { el.scrollLeft = target; raf = 0; return }
+      written = el.scrollLeft
+      raf = requestAnimationFrame(glide)
+    }
+    const scrollSideways = (px: number) => {
+      if (!raf) { target = el.scrollLeft; lastTime = 0; written = el.scrollLeft }
+      target = Math.max(0, Math.min(el.scrollWidth - el.clientWidth, target + px))
+      if (!raf) raf = requestAnimationFrame(glide)
+    }
+
+    // Listens on the whole window so Ctrl + scroll moves the timeline wherever the
+    // pointer is (task info, dates, the scrollbar, the title…) and never zooms the page.
     const onWheel = (e: WheelEvent) => {
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1 // lines/pages → px
-      if (e.ctrlKey) {
+      if (e.ctrlKey || e.shiftKey) {
+        if (inModal(e.target)) {
+          if (e.ctrlKey) e.preventDefault() // no page zoom from a modal either
+          return
+        }
         e.preventDefault()
         const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX
-        el.scrollLeft += delta * unit
+        scrollSideways(delta * unit * 1.2)
         return
       }
-      if (e.shiftKey || e.deltaX === 0) return // Shift keeps the browser's own sideways scroll
-      // Touchpad gesture with a sideways component: keep only the vertical part.
+      if (e.deltaX === 0 || !el.contains(e.target as Node)) return // plain vertical scroll: browser does it
+      // Touchpad gesture over the chart with a sideways component: keep only the vertical part.
       e.preventDefault()
       el.scrollTop += e.deltaY * unit
     }
-    el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
+    window.addEventListener('wheel', onWheel, { passive: false })
+    // Width of the visible chart (without its vertical scrollbar), to size the timeline scrollbar.
+    const ro = new ResizeObserver(() => setGanttViewW(el.clientWidth))
+    ro.observe(el)
+    return () => { window.removeEventListener('wheel', onWheel); ro.disconnect(); cancelAnimationFrame(raf) }
   }, [mounted])
+  // Keep the chart and the timeline scrollbar at the same horizontal position.
+  // Setting an unchanged scrollLeft fires no event, so this can't loop.
+  const syncFromGantt = () => {
+    const g = ganttRef.current, h = hScrollRef.current
+    if (g && h && h.scrollLeft !== g.scrollLeft) h.scrollLeft = g.scrollLeft
+  }
+  const syncFromBar = () => {
+    const g = ganttRef.current, h = hScrollRef.current
+    if (g && h && g.scrollLeft !== h.scrollLeft) g.scrollLeft = h.scrollLeft
+  }
 
   // Close the image preview modal with Escape
   useEffect(() => {
@@ -716,11 +773,6 @@ export default function GanttPage() {
     padding:'8px 12px', fontSize:'14px', fontWeight:'600', cursor:'pointer',
     display:'flex', alignItems:'center', gap:'7px', whiteSpace:'nowrap',
   }
-  const segBtn = (on: boolean): React.CSSProperties => ({
-    background: on ? P.text : 'transparent', color: on ? P.surface : P.textDim,
-    border:'none', borderRadius:'8px', padding:'6px 12px',
-    fontSize:'12px', fontWeight: on ? '700' : '500', cursor:'pointer', whiteSpace:'nowrap',
-  })
 
   return (
     // Full-height column: the gantt is the only scroll container, so header,
@@ -789,9 +841,9 @@ export default function GanttPage() {
         </header>
       </div>
 
-      {/* ── Page title + date format ──────────────────────────────────────── */}
-      <div style={{ padding:'18px 24px 10px', display:'flex', alignItems:'flex-end', justifyContent:'space-between', gap:'14px', flexWrap:'wrap', flexShrink:0 }}>
-        <div>
+      {/* ── Page title + color legend ─────────────────────────────────────── */}
+      <div style={{ padding:'18px 24px 14px', display:'flex', alignItems:'center', justifyContent:'space-between', gap:'12px 24px', flexWrap:'wrap', flexShrink:0 }}>
+        <div style={{ flexShrink:0 }}>
           <h2 style={{ fontSize:'17px', fontWeight:'900', fontStyle:'italic', textTransform:'uppercase', letterSpacing:'1.2px', color:P.text }}>
             Cronograma — Actividades
           </h2>
@@ -799,47 +851,38 @@ export default function GanttPage() {
             Seguimiento de tareas · Equipo de TI
           </p>
         </div>
-        <div style={{ display:'flex', alignItems:'center', gap:'12px' }}>
+        <div style={{ display:'flex', flexWrap:'wrap', justifyContent:'flex-end', gap:'8px', alignItems:'center' }}>
+          <span style={pillBtn}>
+            <strong style={{ fontWeight:'800' }}>{visibleTasks.length}</strong> {visibleTasks.length===1?'tarea':'tareas'}
+          </span>
+          {dayColumns.length > 0 && (
+            <span style={pillBtn}>
+              <CalendarIcon /> {fmtCell(minYMD,'short')} → {fmtCell(maxYMD,'short')}
+            </span>
+          )}
+          {([
+            { color:`linear-gradient(90deg,${P.goldLight},${P.gold})`, label:'Período activo' },
+            { color:P.todayBg, label:'Hoy', border:`1px solid ${P.goldDark}` },
+            { color:P.mAWknd,  label:'Fin de semana', border:`1px solid ${P.borderStrong}` },
+            { color:EVIDENCE_BAR, label:'Con evidencia' },
+          ] as const).map(it => (
+            <span key={it.label} style={{ ...pillBtn, color:P.textDim }}>
+              <span style={{ width:'16px', height:'10px', background:it.color, borderRadius:'3px', border:(it as {border?:string}).border, flexShrink:0 }} />
+              {it.label}
+            </span>
+          ))}
+          <span style={{ ...pillBtn, color:P.textDim }}>
+            {Object.entries(NC).map(([key, nc]) => (
+              <span key={key} title={nc.label} style={{ width:'9px', height:'9px', borderRadius:'50%', background:nc.accent }} />
+            ))}
+            Tipos de nota
+          </span>
           {!isLoggedIn && (
-            <button onClick={()=>setShowLogin(true)} style={{ background:'none', border:'none', cursor:'pointer', color:P.textDim, fontSize:'12px', textDecoration:'underline' }}>
+            <button onClick={()=>setShowLogin(true)} style={{ background:'none', border:'none', cursor:'pointer', color:P.textDim, fontSize:'12px', textDecoration:'underline', marginLeft:'4px' }}>
               Inicia sesión para editar
             </button>
           )}
-          <span style={{ ...lbl, marginBottom:0 }}>Fechas</span>
-          <div style={{ display:'flex', background:P.surface, border:`1px solid ${P.borderStrong}`, borderRadius:'10px', padding:'3px', gap:'2px' }}>
-            <button onClick={() => setDateFormat('short')} style={segBtn(dateFormat === 'short')}>28/07/26</button>
-            <button onClick={() => setDateFormat('long')}  style={segBtn(dateFormat === 'long')}>Mar/Jul/2026</button>
-          </div>
         </div>
-      </div>
-
-      {/* ── Legend chips ──────────────────────────────────────────────────── */}
-      <div style={{ padding:'0 24px 12px', display:'flex', flexWrap:'wrap', gap:'8px', alignItems:'center', flexShrink:0 }}>
-        <span style={pillBtn}>
-          <strong style={{ fontWeight:'800' }}>{visibleTasks.length}</strong> {visibleTasks.length===1?'tarea':'tareas'}
-        </span>
-        {dayColumns.length > 0 && (
-          <span style={pillBtn}>
-            <CalendarIcon /> {fmtCell(minYMD,'short')} → {fmtCell(maxYMD,'short')}
-          </span>
-        )}
-        {([
-          { color:`linear-gradient(90deg,${P.goldLight},${P.gold})`, label:'Período activo' },
-          { color:P.todayBg, label:'Hoy', border:`1px solid ${P.goldDark}` },
-          { color:P.mAWknd,  label:'Fin de semana', border:`1px solid ${P.borderStrong}` },
-          { color:EVIDENCE_BAR, label:'Con evidencia' },
-        ] as const).map(it => (
-          <span key={it.label} style={{ ...pillBtn, color:P.textDim }}>
-            <span style={{ width:'16px', height:'10px', background:it.color, borderRadius:'3px', border:(it as {border?:string}).border, flexShrink:0 }} />
-            {it.label}
-          </span>
-        ))}
-        <span style={{ ...pillBtn, color:P.textDim }}>
-          {Object.entries(NC).map(([key, nc]) => (
-            <span key={key} title={nc.label} style={{ width:'9px', height:'9px', borderRadius:'50%', background:nc.accent }} />
-          ))}
-          Tipos de nota
-        </span>
       </div>
 
       {/* ── Gantt card — one table: info columns pinned, headings pinned, rows scroll ── */}
@@ -847,8 +890,9 @@ export default function GanttPage() {
         <div style={{
           height:'100%', background:P.surface, border:`1px solid ${P.border}`,
           borderRadius:'16px', boxShadow:'var(--shadow-sm)', overflow:'hidden',
+          display:'flex', flexDirection:'column',
         }}>
-          <div ref={ganttRef} style={{ height:'100%', overflow:'auto' }}>
+          <div ref={ganttRef} onScroll={syncFromGantt} style={{ flex:1, minHeight:0, overflowX:'hidden', overflowY:'auto' }}>
             <table style={{ borderCollapse:'separate', borderSpacing:0, tableLayout:'fixed', width:`${totalW}px` }}>
               <colgroup>
                 <col style={{ width:`${W.num}px` }} />
@@ -989,8 +1033,8 @@ export default function GanttPage() {
                       </td>
 
                       {/* Start */}
-                      <td style={lCell(rowBg, { ...pin(OFF.start, null, 2), textAlign:'center', fontSize: dateFormat==='long'?'11px':'13px', color:P.textDim, whiteSpace:'nowrap', borderRight: infoBorder('start') })}>
-                        {fmtCell(task.startDate, dateFormat)}
+                      <td style={lCell(rowBg, { ...pin(OFF.start, null, 2), textAlign:'center', fontSize:'13px', color:P.textDim, whiteSpace:'nowrap', borderRight: infoBorder('start') })}>
+                        {fmtCell(task.startDate, 'short')}
                       </td>
 
                       {/* Days */}
@@ -999,8 +1043,8 @@ export default function GanttPage() {
                       </td>
 
                       {/* End */}
-                      <td style={lCell(rowBg, { ...pin(OFF.end, null, 2), textAlign:'center', fontSize: dateFormat==='long'?'11px':'13px', color:P.textDim, whiteSpace:'nowrap', borderRight: infoBorder('end') })}>
-                        {fmtCell(endYMD, dateFormat)}
+                      <td style={lCell(rowBg, { ...pin(OFF.end, null, 2), textAlign:'center', fontSize:'13px', color:P.textDim, whiteSpace:'nowrap', borderRight: infoBorder('end') })}>
+                        {fmtCell(endYMD, 'short')}
                       </td>
 
                       {/* Actions */}
@@ -1075,6 +1119,22 @@ export default function GanttPage() {
               </div>
             )}
           </div>
+
+          {/* Timeline scrollbar: starts at the gold divider, so it never runs under
+              the task info. Its scroll range equals the chart's (both are
+              timeline width minus visible timeline width). */}
+          {totalW > ganttViewW && ganttViewW > leftW && (
+            <div style={{ display:'flex', flexShrink:0, borderTop:`1px solid ${P.gridLine}` }}>
+              <div style={{ width:`${leftW}px`, flexShrink:0, borderRight:`2px solid ${P.gold}` }} />
+              <div
+                ref={hScrollRef}
+                onScroll={syncFromBar}
+                style={{ width:`${ganttViewW - leftW}px`, overflowX:'auto', overflowY:'hidden' }}
+              >
+                <div style={{ width:`${dayColumns.length * DAY_COL}px`, height:'1px' }} />
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

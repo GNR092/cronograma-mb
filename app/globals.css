@@ -136,9 +136,13 @@ body {
 }
 
 /* ── Scrollbars: thin, quiet, gold on hover ───────────────────────────────── */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-thumb) transparent;
+/* Firefox only: Chrome ignores the ::-webkit-scrollbar rules below whenever
+   scrollbar-width/scrollbar-color are set, and then draws arrow buttons. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
 }
 ::-webkit-scrollbar {
   height: 10px;
@@ -159,6 +163,9 @@ body {
 }
 ::-webkit-scrollbar-corner {
   background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
 }
 
 /* ── Hover states the inline styles can't express ─────────────────────────── */
