@@ -157,6 +157,54 @@ function DownloadIcon() {
   )
 }
 
+function SparkIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />
+      <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
+    </svg>
+  )
+}
+
+type SummaryResult = {
+  text: string
+  source: 'ai' | 'rules'
+  warning?: string
+  totals: { activas: number; completadas: number; enCurso: number; vencidas: number; porIniciar: number; archivadas: number }
+}
+
+// Renders the summary format: "## Heading", "- bullet" and plain paragraphs.
+function SummaryText({ text }: { text: string }) {
+  const blocks: React.ReactNode[] = []
+  let bullets: string[] = []
+  const flush = () => {
+    if (!bullets.length) return
+    blocks.push(
+      <ul key={`ul${blocks.length}`} style={{ margin:'0 0 12px', paddingLeft:'18px', display:'flex', flexDirection:'column', gap:'5px' }}>
+        {bullets.map((b, i) => <li key={i} style={{ color:P.text, fontSize:'13px', lineHeight:1.5 }}>{b}</li>)}
+      </ul>,
+    )
+    bullets = []
+  }
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (line.startsWith('- ')) { bullets.push(line.slice(2)); continue }
+    flush()
+    if (!line) continue
+    if (line.startsWith('#')) {
+      blocks.push(
+        <h3 key={`h${blocks.length}`} style={{ color:P.gold, fontSize:'12px', fontWeight:'700', letterSpacing:'1px', textTransform:'uppercase', margin:'16px 0 8px' }}>
+          {line.replace(/^#+\s*/, '')}
+        </h3>,
+      )
+    } else {
+      blocks.push(<p key={`p${blocks.length}`} style={{ color:P.text, fontSize:'13px', lineHeight:1.6, margin:'0 0 12px' }}>{line}</p>)
+    }
+  }
+  flush()
+  return <div>{blocks}</div>
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function GanttPage() {
   const [tasks,          setTasks]          = useState<Task[]>([])
@@ -191,6 +239,11 @@ export default function GanttPage() {
   const [meetingsLoading,setMeetingsLoading]= useState(false)
   const [showArchivedList, setShowArchivedList] = useState(false)
   const [pdfLoadingId,   setPdfLoadingId]   = useState<string | null>(null)
+  const [showSummary,    setShowSummary]    = useState(false)
+  const [summary,        setSummary]        = useState<SummaryResult | null>(null)
+  const [summaryLoading, setSummaryLoading] = useState(false)
+  const [summaryError,   setSummaryError]   = useState('')
+  const [summaryCopied,  setSummaryCopied]  = useState(false)
 
   useEffect(() => {
     setMounted(true)
@@ -376,6 +429,30 @@ export default function GanttPage() {
       setMeetings(data)
       setMeetingsLoading(false)
     }).catch(() => setMeetingsLoading(false))
+  }
+  const generateSummary = async () => {
+    setShowSummary(true)
+    setSummaryLoading(true)
+    setSummaryError('')
+    setSummaryCopied(false)
+    try {
+      const res = await fetch('/api/summary', { method: 'POST' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      setSummary(await res.json())
+    } catch (err) {
+      console.error('No se pudo generar el resumen:', err)
+      setSummaryError('No se pudo generar el resumen. Revisa que el servidor y la base de datos estén funcionando.')
+    } finally {
+      setSummaryLoading(false)
+    }
+  }
+  const copySummary = async () => {
+    if (!summary) return
+    try {
+      await navigator.clipboard.writeText(summary.text)
+      setSummaryCopied(true)
+      setTimeout(() => setSummaryCopied(false), 2000)
+    } catch { /* clipboard blocked: the text is still selectable */ }
   }
   const deleteMeeting = async (id: string) => {
     if (!confirm('¿Eliminar esta junta?')) return
@@ -578,6 +655,18 @@ export default function GanttPage() {
           </div>
         </div>
         <div style={{ display:'flex', alignItems:'center', gap:'10px' }}>
+          <button
+            onClick={generateSummary}
+            title="Generar un resumen de lo hecho y lo pendiente"
+            style={{
+              background:'transparent', color:P.gold, border:`1px solid ${P.goldDark}`,
+              borderRadius:'7px', padding:'9px 14px', fontSize:'13px', fontWeight:'700', cursor:'pointer',
+              display:'flex', alignItems:'center', gap:'7px',
+            }}
+          >
+            <SparkIcon />
+            Resumen
+          </button>
           <button
             onClick={() => setShowArchivedList(true)}
             title="Tareas archivadas"
@@ -1221,6 +1310,65 @@ export default function GanttPage() {
             )}
             <div style={{ display:'flex', marginTop:'20px' }}>
               <button onClick={()=>setShowArchivedList(false)} style={btnGhost(true)}>Cerrar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Resumen inteligente modal ─────────────────────────────────────── */}
+      {showSummary && (
+        <div style={overlay} onClick={()=>setShowSummary(false)}>
+          <div style={{ ...modal, width:'640px', maxHeight:'85vh', overflowY:'auto' }} onClick={e=>e.stopPropagation()}>
+            <div style={{ display:'flex', alignItems:'center', gap:'12px', marginBottom:'16px' }}>
+              <div style={{ width:'3px', height:'26px', background:`linear-gradient(180deg,${P.goldLight},${P.goldDark})`, borderRadius:'2px' }} />
+              <h2 style={{ color:P.gold, fontSize:'18px', fontWeight:'700', letterSpacing:'1px', flex:1 }}>RESUMEN</h2>
+              {summary && !summaryLoading && (
+                <span style={{
+                  fontSize:'11px', fontWeight:'700', letterSpacing:'0.5px', borderRadius:'999px', padding:'3px 10px',
+                  color: summary.source === 'ai' ? NC.purple.text : P.textDim,
+                  border: `1px solid ${summary.source === 'ai' ? NC.purple.border : '#3a3a3a'}`,
+                }}>
+                  {summary.source === 'ai' ? 'Generado con IA' : 'Resumen básico'}
+                </span>
+              )}
+            </div>
+
+            {summaryLoading ? (
+              <p style={{ color:P.textDim, fontSize:'13px', padding:'24px 0' }}>Analizando tareas, evidencias y notas…</p>
+            ) : summaryError ? (
+              <p style={{ color:NC.red.text, fontSize:'13px' }}>{summaryError}</p>
+            ) : summary && (
+              <>
+                <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(100px,1fr))', gap:'8px', marginBottom:'6px' }}>
+                  {([
+                    { label:'Completadas', value:summary.totals.completadas, color:'#4ade80' },
+                    { label:'En curso',    value:summary.totals.enCurso,     color:P.gold },
+                    { label:'Vencidas',    value:summary.totals.vencidas,    color:NC.red.text },
+                    { label:'Por iniciar', value:summary.totals.porIniciar,  color:NC.blue.text },
+                  ]).map(k => (
+                    <div key={k.label} style={{ background:P.surface3, border:'1px solid #333', borderRadius:'8px', padding:'10px 12px' }}>
+                      <p style={{ color:k.color, fontSize:'22px', fontWeight:'800', lineHeight:1 }}>{k.value}</p>
+                      <p style={{ color:P.textDim, fontSize:'11px', marginTop:'5px', textTransform:'uppercase', letterSpacing:'0.5px' }}>{k.label}</p>
+                    </div>
+                  ))}
+                </div>
+                <SummaryText text={summary.text} />
+                {summary.warning && (
+                  <p style={{ color:NC.yellow.text, fontSize:'12px', marginTop:'4px' }}>
+                    No se pudo usar la IA: {summary.warning} Se muestra el resumen básico.
+                  </p>
+                )}
+              </>
+            )}
+
+            <div style={{ display:'flex', gap:'10px', marginTop:'20px' }}>
+              <button onClick={generateSummary} disabled={summaryLoading} style={{ ...btnGold(true), opacity: summaryLoading?0.5:1, cursor: summaryLoading?'wait':'pointer' }}>
+                {summaryLoading ? 'Generando…' : 'Regenerar'}
+              </button>
+              <button onClick={copySummary} disabled={!summary || summaryLoading} style={{ ...btnGhost(true), opacity: !summary || summaryLoading?0.4:1 }}>
+                {summaryCopied ? 'Copiado ✓' : 'Copiar texto'}
+              </button>
+              <button onClick={()=>setShowSummary(false)} style={btnGhost(true)}>Cerrar</button>
             </div>
           </div>
         </div>
