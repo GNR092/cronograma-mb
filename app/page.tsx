@@ -5,37 +5,66 @@ import { parseLocal, toYMD, endDateOf, todayYMD } from '@/lib/dates'
 import { downloadTaskReport, type ReportTask } from '@/lib/taskReport'
 
 // ── Palette ───────────────────────────────────────────────────────────────────
+// Every color is a CSS variable defined in app/globals.css, so the light and
+// dark themes switch by changing <html data-theme> without re-rendering.
 const P = {
-  bg:        '#161616',
-  surface:   '#1e1e1e',
-  surface2:  '#252525',
-  surface3:  '#2c2c2c',
-  border:    '#2e2e2e',
-  gold:      '#d4af37',
-  goldLight: '#f0d060',
-  goldDark:  '#a88c25',
-  text:      '#e4e4e4',
-  textDim:   '#686868',
-  textDark:  '#0f0f0f',
-  danger:    '#9b2c2c',
-  rowEven:   '#1a1a1a',
-  rowOdd:    '#1f1f1f',
-  mA:        '#191919',
-  mAWknd:    '#272727',
-  mB:        '#1e1c12',
-  mBWknd:    '#2c2a18',
-  todayBg:   '#2a2200',
-  todayLine: '#d4af3755',
-  notesBg:   '#0e0e12',
+  bg:           'var(--bg)',
+  surface:      'var(--surface)',
+  surface2:     'var(--surface-2)',
+  surface3:     'var(--surface-3)',
+  border:       'var(--border)',
+  borderStrong: 'var(--border-strong)',
+  nav:          'var(--nav)',
+  navText:      'var(--nav-text)',
+  navDim:       'var(--nav-dim)',
+  gold:         'var(--gold)',
+  goldLight:    'var(--gold-light)',
+  goldDark:     'var(--gold-dark)',
+  goldText:     'var(--gold-text)',   // gold that stays readable as text in both themes
+  goldSoft:     'var(--gold-soft)',
+  text:         'var(--text)',
+  textDim:      'var(--text-dim)',
+  textFaint:    'var(--text-faint)',
+  textDark:     'var(--on-gold)',     // text on gold backgrounds
+  success:      'var(--success)',
+  successSoft:  'var(--success-soft)',
+  successBorder:'var(--success-border)',
+  danger:       'var(--danger)',
+  dangerText:   'var(--danger-text)',
+  dangerSoft:   'var(--danger-soft)',
+  dangerBorder: 'var(--danger-border)',
+  purple:       'var(--purple)',
+  purpleSoft:   'var(--purple-soft)',
+  purpleBorder: 'var(--purple-border)',
+  thBg:         'var(--th-bg)',
+  thBgAlt:      'var(--th-bg-alt)',
+  rowEven:      'var(--row-even)',
+  rowOdd:       'var(--row-odd)',
+  mA:           'var(--grid-a)',
+  mAWknd:       'var(--grid-a-wk)',
+  mB:           'var(--grid-b)',
+  mBWknd:       'var(--grid-b-wk)',
+  gridLine:     'var(--grid-line)',
+  todayBg:      'var(--today-bg)',
+  todayLine:    'var(--today-line)',
 } as const
 
+// Bar color for days that have evidence: orange, clearly apart from the gold bar.
+const EVIDENCE_BAR = 'linear-gradient(180deg,#fb923c,#ea580c)'
+
 // ── Note color themes ─────────────────────────────────────────────────────────
+// One accent per type; background and text are mixed with the theme surface/text.
+const noteTheme = (accent: string, label: string) => ({
+  accent, label, border: accent,
+  bg:   `color-mix(in srgb, ${accent} 10%, var(--surface))`,
+  text: `color-mix(in srgb, ${accent} 55%, var(--text))`,
+})
 const NC = {
-  purple: { bg: '#160f28', border: '#5b21b6', accent: '#7c3aed', text: '#c4b5fd', label: 'General' },
-  green:  { bg: '#0a1f0f', border: '#15803d', accent: '#16a34a', text: '#86efac', label: 'Avance' },
-  blue:   { bg: '#0a1628', border: '#1d4ed8', accent: '#2563eb', text: '#93c5fd', label: 'Info' },
-  yellow: { bg: '#1c1500', border: '#b45309', accent: '#ca8a04', text: '#fde68a', label: 'Alerta' },
-  red:    { bg: '#200808', border: '#991b1b', accent: '#dc2626', text: '#fca5a5', label: 'Urgente' },
+  purple: noteTheme('#7c3aed', 'General'),
+  green:  noteTheme('#16a34a', 'Avance'),
+  blue:   noteTheme('#2563eb', 'Info'),
+  yellow: noteTheme('#ca8a04', 'Alerta'),
+  red:    noteTheme('#dc2626', 'Urgente'),
 } as const
 type NoteColor = keyof typeof NC
 
@@ -45,7 +74,7 @@ const HDR1_H  = 24
 const DAY_COL = 32
 
 // ── Task name truncation ────────────────────────────────────────────────────
-const NAME_MAX_CHARS = 26
+const NAME_MAX_CHARS = 30
 function truncateName(name: string): { text: string; truncated: boolean } {
   if (name.length <= NAME_MAX_CHARS) return { text: name, truncated: false }
   return { text: name.slice(0, NAME_MAX_CHARS).trimEnd() + '…', truncated: true }
@@ -112,41 +141,79 @@ const PASSWORD = 'admin123'
 const MAX_FILE_SIZE_MB = 50
 
 // ── Left-panel column widths ───────────────────────────────────────────────────
-const W = { num: 40, name: 220, start: 100, days: 60, end: 100, actions: 120 }
+const W = { num: 44, name: 270, start: 96, days: 64, end: 96, actions: 150 }
 
 // ── Shared styles ─────────────────────────────────────────────────────────────
 const inp: React.CSSProperties = {
-  width:'100%', background:P.bg, border:`1px solid #3a3a3a`,
-  borderRadius:'6px', color:P.text, fontSize:'14px',
-  padding:'10px 12px', outline:'none', boxSizing:'border-box',
+  width:'100%', background:P.surface, border:`1px solid ${P.borderStrong}`,
+  borderRadius:'10px', color:P.text, fontSize:'14px',
+  padding:'11px 13px', outline:'none', boxSizing:'border-box',
 }
 const lbl: React.CSSProperties = {
-  display:'block', fontSize:'12px', color:P.textDim,
-  marginBottom:'5px', textTransform:'uppercase', letterSpacing:'0.5px',
+  display:'block', fontSize:'11px', fontWeight:'800', color:P.textDim,
+  marginBottom:'6px', textTransform:'uppercase', letterSpacing:'1.2px',
 }
 const overlay: React.CSSProperties = {
-  position:'fixed', inset:0, background:'rgba(0,0,0,0.82)',
+  position:'fixed', inset:0, background:'var(--overlay)', backdropFilter:'blur(3px)',
   display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000,
 }
 const modal: React.CSSProperties = {
-  background:P.surface2, border:`1px solid ${P.gold}`,
-  borderRadius:'12px', padding:'30px 34px', width:'420px', maxWidth:'93vw',
-  boxShadow:`0 0 40px rgba(212,175,55,0.10)`,
+  background:P.surface, border:`1px solid ${P.border}`, borderTop:`4px solid ${P.gold}`,
+  borderRadius:'16px', padding:'28px 32px', width:'420px', maxWidth:'93vw',
+  boxShadow:'var(--shadow-lg)', color:P.text,
 }
 function btnGold(flex?: boolean): React.CSSProperties {
   return {
-    background:`linear-gradient(135deg,${P.gold},${P.goldDark})`,
-    color:P.textDark, border:'none', borderRadius:'7px',
-    padding:'10px 20px', fontSize:'14px', fontWeight:'700',
+    background:P.gold, color:P.textDark, border:'none', borderRadius:'10px',
+    padding:'11px 20px', fontSize:'13px', fontWeight:'800',
+    textTransform:'uppercase', letterSpacing:'1.2px',
     cursor:'pointer', flex: flex ? 1 : undefined,
   }
 }
 function btnGhost(flex?: boolean): React.CSSProperties {
   return {
-    background:'transparent', color:P.textDim, border:`1px solid #3a3a3a`,
-    borderRadius:'7px', padding:'10px 20px', fontSize:'14px',
+    background:P.surface, color:P.text, border:`1px solid ${P.borderStrong}`,
+    borderRadius:'10px', padding:'11px 20px', fontSize:'14px',
     fontWeight:'600', cursor:'pointer', flex: flex ? 1 : undefined,
   }
+}
+// Rounded outline button, like the shortcut buttons of the reference design.
+const pillBtn: React.CSSProperties = {
+  background:P.surface, color:P.text, border:`1px solid ${P.borderStrong}`,
+  borderRadius:'999px', padding:'5px 12px', fontSize:'12px', fontWeight:'600',
+  display:'inline-flex', alignItems:'center', gap:'6px', whiteSpace:'nowrap',
+}
+// Section heading inside modals: dark text with a gold bar on its left.
+function ModalTitle({ children, color = P.gold }: { children: React.ReactNode; color?: string }) {
+  return (
+    <div style={{ display:'flex', alignItems:'center', gap:'12px', marginBottom:'22px' }}>
+      <div style={{ width:'4px', height:'24px', background:color, borderRadius:'2px', flexShrink:0 }} />
+      <h2 style={{ color:P.text, fontSize:'18px', fontWeight:'800', letterSpacing:'0.3px', flex:1 }}>{children}</h2>
+    </div>
+  )
+}
+
+function SunIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </svg>
+  )
+}
+function MoonIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+    </svg>
+  )
+}
+function CalendarIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" />
+    </svg>
+  )
 }
 
 function DownloadIcon() {
@@ -193,7 +260,7 @@ function SummaryText({ text }: { text: string }) {
     if (!line) continue
     if (line.startsWith('#')) {
       blocks.push(
-        <h3 key={`h${blocks.length}`} style={{ color:P.gold, fontSize:'12px', fontWeight:'700', letterSpacing:'1px', textTransform:'uppercase', margin:'16px 0 8px' }}>
+        <h3 key={`h${blocks.length}`} style={{ color:P.goldText, fontSize:'12px', fontWeight:'700', letterSpacing:'1px', textTransform:'uppercase', margin:'16px 0 8px' }}>
           {line.replace(/^#+\s*/, '')}
         </h3>,
       )
@@ -217,7 +284,7 @@ export default function GanttPage() {
   const [editingTask,    setEditingTask]    = useState<Task | null>(null)
   const [form,           setForm]           = useState<{name:string;startDate:string;duration:number|'';notes:string;changeNote:string;completed:boolean;completedAt:string;archived:boolean}>({name:'',startDate:'',duration:5,notes:'',changeNote:'',completed:false,completedAt:'',archived:false})
   const [expandedNames,  setExpandedNames]  = useState<Set<string>>(new Set())
-  const [showDateCols,   setShowDateCols]   = useState(false)
+  const [theme,          setTheme]          = useState<'light'|'dark'>('light')
   const [infoTaskId,     setInfoTaskId]     = useState<string | null>(null)
   const [colorMenuOpen,  setColorMenuOpen]  = useState(false)
   const [mounted,        setMounted]        = useState(false)
@@ -247,6 +314,7 @@ export default function GanttPage() {
 
   useEffect(() => {
     setMounted(true)
+    setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
     if (sessionStorage.getItem('gantt_auth') === '1') setIsLoggedIn(true)
     fetch('/api/tasks')
       .then(r => r.json())
@@ -254,21 +322,28 @@ export default function GanttPage() {
       .catch(() => setTasks([]))
   }, [])
 
-  // Over the timeline (months, dates, bars) the mouse wheel scrolls sideways:
-  // down → right, up → left. Over the task columns it still scrolls the rows.
+  // Wheel / touchpad over the chart (Photoshop-style):
+  //  - plain scroll only moves the rows up and down, even if the touchpad
+  //    gesture drifts sideways;
+  //  - Ctrl + scroll moves the timeline sideways: up → left, down → right.
+  //    It also keeps the browser from zooming while the pointer is on the chart.
   // Native listener because React's onWheel is passive and can't preventDefault.
   const ganttRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = ganttRef.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.shiftKey) return                 // zoom / native sideways scroll
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return // trackpad already scrolls sideways
-      if (!(e.target as Element).closest('[data-timeline]')) return
-      const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * el.clientWidth : e.deltaY
-      const before = el.scrollLeft
-      el.scrollLeft += step
-      if (el.scrollLeft !== before) e.preventDefault()
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1 // lines/pages → px
+      if (e.ctrlKey) {
+        e.preventDefault()
+        const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX
+        el.scrollLeft += delta * unit
+        return
+      }
+      if (e.shiftKey || e.deltaX === 0) return // Shift keeps the browser's own sideways scroll
+      // Touchpad gesture with a sideways component: keep only the vertical part.
+      e.preventDefault()
+      el.scrollTop += e.deltaY * unit
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
@@ -337,6 +412,12 @@ export default function GanttPage() {
       setIsLoggedIn(true); sessionStorage.setItem('gantt_auth','1')
       setShowLogin(false); setPassword(''); setLoginError('')
     } else { setLoginError('Contraseña incorrecta.') }
+  }
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    document.documentElement.dataset.theme = next
+    try { localStorage.setItem('theme', next) } catch { /* storage blocked: theme lasts this visit */ }
+    setTheme(next)
   }
   const handleLogout = () => { setIsLoggedIn(false); sessionStorage.removeItem('gantt_auth') }
   const openAdd = () => { setEditingTask(null); setForm({name:'',startDate:todayYMD(),duration:5 as number|'',notes:'',changeNote:'',completed:false,completedAt:'',archived:false}); setShowTaskModal(true) }
@@ -589,9 +670,9 @@ export default function GanttPage() {
 
   const juntaInvalid = juntaSaving || !juntaForm.name.trim() || !juntaForm.reason.trim() || !juntaForm.date || !juntaForm.time
 
-  // Derived widths
-  const hdr2H = dateFormat === 'long' ? 90 : 64
-  const leftW = W.num + W.name + (showDateCols ? W.start + W.days + W.end : 0) + (isLoggedIn ? W.actions : 0)
+  // Derived widths — the info columns (#, name, dates, actions) are always shown.
+  const hdr2H = 40
+  const leftW = W.num + W.name + W.start + W.days + W.end + (isLoggedIn ? W.actions : 0)
   const totalW = leftW + dayColumns.length * DAY_COL
   // Task info and gantt live in ONE table so their rows can never drift apart.
   // The info columns are pinned with position:sticky, which needs a left offset
@@ -602,10 +683,10 @@ export default function GanttPage() {
     start:   W.num + W.name,
     days:    W.num + W.name + W.start,
     end:     W.num + W.name + W.start + W.days,
-    actions: W.num + W.name + (showDateCols ? W.start + W.days + W.end : 0),
+    actions: W.num + W.name + W.start + W.days + W.end,
   }
-  const lastInfoCol = isLoggedIn ? 'actions' : showDateCols ? 'end' : 'name'
-  const infoBorder = (key: string) => key === lastInfoCol ? `2px solid ${P.gold}` : `1px solid #2a2a2a`
+  const lastInfoCol = isLoggedIn ? 'actions' : 'end'
+  const infoBorder = (key: string) => key === lastInfoCol ? `2px solid ${P.gold}` : `1px solid ${P.gridLine}`
   // left pins a column against horizontal scroll, top pins a heading against
   // vertical scroll; heading cells that do both are the table's frozen corner.
   const pin = (left: number | null, top: number | null, z: number): React.CSSProperties => ({
@@ -615,180 +696,189 @@ export default function GanttPage() {
     zIndex: z,
   })
 
-  // Header cell style for left panel
+  // Header cell style for the info columns
   const lHdr = (extra?: React.CSSProperties): React.CSSProperties => ({
-    background: '#181600', color: P.gold, fontSize: '12px', fontWeight: '700',
-    borderBottom: `2px solid ${P.gold}`, borderRight: `1px solid #2a2a2a`,
+    background: P.thBg, color: P.textDim, fontSize: '11px', fontWeight: '800',
+    textTransform: 'uppercase', letterSpacing: '1px',
+    borderBottom: `2px solid ${P.gold}`, borderRight: `1px solid ${P.gridLine}`,
     padding: '0 10px', whiteSpace: 'nowrap', userSelect: 'none',
     verticalAlign: 'middle',
     ...extra,
   })
   const lCell = (rowBg: string, extra?: React.CSSProperties): React.CSSProperties => ({
     background: rowBg, height: `${ROW_H}px`,
-    borderBottom: `1px solid #242424`, borderRight: `1px solid #2a2a2a`,
+    borderBottom: `1px solid ${P.gridLine}`, borderRight: `1px solid ${P.gridLine}`,
     verticalAlign: 'middle', padding: '0 10px',
     ...extra,
+  })
+  const navBtn: React.CSSProperties = {
+    background:'transparent', color:P.navDim, border:'none', borderRadius:'9px',
+    padding:'8px 12px', fontSize:'14px', fontWeight:'600', cursor:'pointer',
+    display:'flex', alignItems:'center', gap:'7px', whiteSpace:'nowrap',
+  }
+  const segBtn = (on: boolean): React.CSSProperties => ({
+    background: on ? P.text : 'transparent', color: on ? P.surface : P.textDim,
+    border:'none', borderRadius:'8px', padding:'6px 12px',
+    fontSize:'12px', fontWeight: on ? '700' : '500', cursor:'pointer', whiteSpace:'nowrap',
   })
 
   return (
     // Full-height column: the gantt is the only scroll container, so header,
-    // legend and table headings stay put and only the task rows move.
-    <div style={{ background:P.bg, height:'100vh', display:'flex', flexDirection:'column', fontFamily:"'Segoe UI',Arial,sans-serif", color:P.text }}>
+    // toolbar and table headings stay put and only the task rows move.
+    <div style={{ height:'100vh', display:'flex', flexDirection:'column', color:P.text }}>
 
-      {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <header style={{
-        background:'linear-gradient(180deg,#1c190a 0%,#161616 100%)',
-        borderBottom:`2px solid ${P.gold}`,
-        padding:'0 28px',
-        display:'flex', alignItems:'center', justifyContent:'space-between',
-        minHeight:'68px', gap:'12px', flexShrink:0,
-      }}>
-        <div style={{ display:'flex', alignItems:'center', gap:'16px' }}>
-          <div style={{ width:'4px', height:'40px', background:`linear-gradient(180deg,${P.goldLight},${P.goldDark})`, borderRadius:'2px', flexShrink:0 }} />
-          <div>
-            <h1 style={{ fontSize:'21px', fontWeight:'800', color:P.gold, letterSpacing:'3px', textTransform:'uppercase', lineHeight:1.2 }}>
-              Cronograma
-            </h1>
-            <p style={{ fontSize:'11px', color:P.textDim, letterSpacing:'2px', textTransform:'uppercase', marginTop:'3px' }}>
-              Equipo de TI · MB Signature Properties
-            </p>
+      {/* ── Header: floating navy bar ─────────────────────────────────────── */}
+      <div style={{ padding:'14px 20px 0', flexShrink:0 }}>
+        <header style={{
+          background:P.nav, border:`1px solid var(--nav-border)`, borderRadius:'16px',
+          boxShadow:'var(--shadow-md)', padding:'10px 12px 10px 18px',
+          display:'flex', alignItems:'center', justifyContent:'space-between', gap:'12px', flexWrap:'wrap',
+        }}>
+          <div style={{ display:'flex', alignItems:'center', gap:'12px' }}>
+            <div style={{ width:'32px', height:'32px', borderRadius:'50%', background:P.gold, flexShrink:0, boxShadow:'0 0 0 4px rgba(232,177,15,0.15)' }} />
+            <div>
+              <h1 style={{ fontSize:'16px', fontWeight:'800', color:P.navText, letterSpacing:'1.5px', textTransform:'uppercase', lineHeight:1.2 }}>
+                Cronograma
+              </h1>
+              <p style={{ fontSize:'10px', color:P.navDim, letterSpacing:'1.5px', textTransform:'uppercase', marginTop:'2px' }}>
+                Equipo de TI · MB Signature Properties
+              </p>
+            </div>
           </div>
-        </div>
-        <div style={{ display:'flex', alignItems:'center', gap:'10px' }}>
-          <button
-            onClick={generateSummary}
-            title="Generar un resumen de lo hecho y lo pendiente"
-            style={{
-              background:'transparent', color:P.gold, border:`1px solid ${P.goldDark}`,
-              borderRadius:'7px', padding:'9px 14px', fontSize:'13px', fontWeight:'700', cursor:'pointer',
-              display:'flex', alignItems:'center', gap:'7px',
-            }}
-          >
-            <SparkIcon />
-            Resumen
-          </button>
-          <button
-            onClick={() => setShowArchivedList(true)}
-            title="Tareas archivadas"
-            aria-label="Tareas archivadas"
-            style={{
-              background:'transparent', color:P.textDim,
-              border:'1px solid #3a3a3a', borderRadius:'7px', padding:'7px 10px',
-              cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center',
-            }}
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="2" y="3" width="20" height="5" rx="1" />
-              <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
-              <path d="M10 12h4" />
-            </svg>
-          </button>
-          {isLoggedIn && (
-            <button onClick={openJuntasList} style={{
-              background:'transparent', color:P.textDim, border:'1px solid #3a3a3a',
-              borderRadius:'7px', padding:'9px 18px', fontSize:'13px', fontWeight:'700', cursor:'pointer',
-            }}>Ver juntas</button>
-          )}
-          {isLoggedIn && (
-            <button onClick={openAdd} style={{
-              background:`linear-gradient(135deg,${P.gold},${P.goldDark})`,
-              color:P.textDark, border:'none', borderRadius:'7px',
-              padding:'9px 18px', fontSize:'13px', fontWeight:'700', cursor:'pointer',
-            }}>+ Nueva tarea</button>
-          )}
-          <button onClick={openJuntaModal} style={{
-            background:'transparent', color:NC.blue.text, border:`1px solid ${NC.blue.border}`,
-            borderRadius:'7px', padding:'9px 18px', fontSize:'13px', fontWeight:'700', cursor:'pointer',
-          }}>Agendar junta</button>
-          <button onClick={isLoggedIn ? handleLogout : ()=>setShowLogin(true)} style={{
-            background: isLoggedIn ? 'transparent' : `linear-gradient(135deg,${P.gold},${P.goldDark})`,
-            color: isLoggedIn ? P.textDim : P.textDark,
-            border: isLoggedIn ? '1px solid #3a3a3a' : 'none',
-            borderRadius:'7px', padding:'9px 18px', fontSize:'13px', fontWeight:'700', cursor:'pointer',
-          }}>
-            {isLoggedIn ? 'Cerrar sesión' : 'Iniciar sesión'}
-          </button>
-        </div>
-      </header>
+          <nav style={{ display:'flex', alignItems:'center', gap:'2px', flexWrap:'wrap' }}>
+            <button className="nav-btn" onClick={generateSummary} title="Generar un resumen de lo hecho y lo pendiente" style={navBtn}>
+              <SparkIcon /> Resumen
+            </button>
+            <button className="nav-btn" onClick={() => setShowArchivedList(true)} title="Tareas archivadas" style={navBtn}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="2" y="3" width="20" height="5" rx="1" />
+                <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+                <path d="M10 12h4" />
+              </svg>
+              Archivadas
+            </button>
+            <button className="nav-btn" onClick={openJuntaModal} style={navBtn}>Agendar junta</button>
+            {isLoggedIn && <button className="nav-btn" onClick={openJuntasList} style={navBtn}>Ver juntas</button>}
+          </nav>
+          <div style={{ display:'flex', alignItems:'center', gap:'8px' }}>
+            <button
+              className="nav-btn"
+              onClick={toggleTheme}
+              title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              style={{ ...navBtn, padding:'8px', border:'1px solid rgba(255,255,255,0.12)' }}
+            >
+              {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+            </button>
+            {isLoggedIn && (
+              <>
+                <span style={{ fontSize:'13px', color:P.navDim, marginLeft:'6px', whiteSpace:'nowrap' }}>Administrador</span>
+                <button className="gold-btn" onClick={openAdd} style={{ ...btnGold(), padding:'9px 16px', fontSize:'12px' }}>+ Nueva tarea</button>
+              </>
+            )}
+            <button
+              className={isLoggedIn ? 'nav-btn' : 'gold-btn'}
+              onClick={isLoggedIn ? handleLogout : ()=>setShowLogin(true)}
+              style={isLoggedIn
+                ? { ...navBtn, border:'1px solid rgba(255,255,255,0.14)', fontSize:'12px', fontWeight:'800', letterSpacing:'1.2px', textTransform:'uppercase' }
+                : { ...btnGold(), padding:'9px 18px', fontSize:'12px', boxShadow:'0 4px 14px rgba(232,177,15,0.3)' }}
+            >
+              {isLoggedIn ? 'Salir' : 'Iniciar sesión'}
+            </button>
+          </div>
+        </header>
+      </div>
 
-      {/* ── Legend / info bar ──────────────────────────────────────────────── */}
-      <div style={{
-        background:P.surface, borderBottom:`1px solid ${P.border}`,
-        padding:'9px 28px', display:'flex', flexWrap:'wrap',
-        gap:'6px 22px', alignItems:'center', flexShrink:0,
-      }}>
-        <span style={{ fontSize:'12px', color:P.textDim, marginRight:'6px' }}>
-          {visibleTasks.length} {visibleTasks.length===1?'tarea':'tareas'}
-          {dayColumns.length > 0 && ` · ${fmtCell(maxYMD,'short')} ← ${fmtCell(minYMD,'short')}`}
-        </span>
-        <div style={{ width:'1px', height:'14px', background:'#333', flexShrink:0 }} />
-        {([
-          { color:`linear-gradient(90deg,${P.goldLight},${P.goldDark})`, label:'Período activo' },
-          { color:P.todayBg, label:'Hoy', border:`1px solid ${P.goldDark}` },
-          { color:P.mAWknd,  label:'Fin de semana', border:`1px solid ${P.border}` },
-        ] as const).map(it => (
-          <div key={it.label} style={{ display:'flex', alignItems:'center', gap:'6px', fontSize:'12px', color:P.textDim }}>
-            <div style={{ width:'18px', height:'11px', background:it.color, borderRadius:'2px', border:(it as {border?:string}).border, flexShrink:0 }} />
-            {it.label}
-          </div>
-        ))}
-        <div style={{ display:'flex', alignItems:'center', gap:'4px', marginLeft:'4px' }}>
-          {Object.entries(NC).map(([key, nc]) => (
-            <div key={key} title={nc.label} style={{ width:'10px', height:'10px', borderRadius:'50%', background:nc.accent }} />
-          ))}
-          <span style={{ fontSize:'11px', color:P.textDim, marginLeft:'3px' }}>Tipos de nota</span>
+      {/* ── Page title + date format ──────────────────────────────────────── */}
+      <div style={{ padding:'18px 24px 10px', display:'flex', alignItems:'flex-end', justifyContent:'space-between', gap:'14px', flexWrap:'wrap', flexShrink:0 }}>
+        <div>
+          <h2 style={{ fontSize:'17px', fontWeight:'900', fontStyle:'italic', textTransform:'uppercase', letterSpacing:'1.2px', color:P.text }}>
+            Cronograma — Actividades
+          </h2>
+          <p style={{ fontSize:'11px', fontWeight:'700', color:P.textDim, textTransform:'uppercase', letterSpacing:'1.4px', marginTop:'3px' }}>
+            Seguimiento de tareas · Equipo de TI
+          </p>
         </div>
-        <div style={{ display:'flex', alignItems:'center', gap:'7px', marginLeft:'auto' }}>
-          <span style={{ fontSize:'11px', color: dateFormat==='short' ? P.gold : P.textDim, fontWeight:'600' }}>28/07/26</span>
-          <button
-            onClick={() => setDateFormat(f => f==='short'?'long':'short')}
-            style={{ position:'relative', width:'36px', height:'19px', background: dateFormat==='long' ? '#7c3aed' : '#3a3a3a', border:'none', borderRadius:'10px', cursor:'pointer', flexShrink:0 }}
-          >
-            <span style={{ position:'absolute', top:'2.5px', left: dateFormat==='long'?'19px':'2.5px', width:'14px', height:'14px', background:'#fff', borderRadius:'50%', display:'block' }} />
-          </button>
-          <span style={{ fontSize:'11px', color: dateFormat==='long' ? '#7c3aed' : P.textDim, fontWeight:'600' }}>Mar/Jul/2026</span>
+        <div style={{ display:'flex', alignItems:'center', gap:'12px' }}>
           {!isLoggedIn && (
-            <button onClick={()=>setShowLogin(true)} style={{ marginLeft:'12px', background:'none', border:'none', cursor:'pointer', color:P.textDim, fontSize:'12px', textDecoration:'underline' }}>
+            <button onClick={()=>setShowLogin(true)} style={{ background:'none', border:'none', cursor:'pointer', color:P.textDim, fontSize:'12px', textDecoration:'underline' }}>
               Inicia sesión para editar
             </button>
           )}
+          <span style={{ ...lbl, marginBottom:0 }}>Fechas</span>
+          <div style={{ display:'flex', background:P.surface, border:`1px solid ${P.borderStrong}`, borderRadius:'10px', padding:'3px', gap:'2px' }}>
+            <button onClick={() => setDateFormat('short')} style={segBtn(dateFormat === 'short')}>28/07/26</button>
+            <button onClick={() => setDateFormat('long')}  style={segBtn(dateFormat === 'long')}>Mar/Jul/2026</button>
+          </div>
         </div>
       </div>
 
-      {/* ── Gantt — one table: info columns pinned, headings pinned, rows scroll ── */}
-      <div style={{ flex:1, minHeight:0, padding:'16px 20px 20px' }}>
-        <div style={{ position:'relative', height:'100%' }}>
-          <div ref={ganttRef} style={{
-            height:'100%',
-            border:`1px solid #2a2a2a`,
-            borderRadius:'6px',
-            overflow:'auto',
-          }}>
+      {/* ── Legend chips ──────────────────────────────────────────────────── */}
+      <div style={{ padding:'0 24px 12px', display:'flex', flexWrap:'wrap', gap:'8px', alignItems:'center', flexShrink:0 }}>
+        <span style={pillBtn}>
+          <strong style={{ fontWeight:'800' }}>{visibleTasks.length}</strong> {visibleTasks.length===1?'tarea':'tareas'}
+        </span>
+        {dayColumns.length > 0 && (
+          <span style={pillBtn}>
+            <CalendarIcon /> {fmtCell(minYMD,'short')} → {fmtCell(maxYMD,'short')}
+          </span>
+        )}
+        {([
+          { color:`linear-gradient(90deg,${P.goldLight},${P.gold})`, label:'Período activo' },
+          { color:P.todayBg, label:'Hoy', border:`1px solid ${P.goldDark}` },
+          { color:P.mAWknd,  label:'Fin de semana', border:`1px solid ${P.borderStrong}` },
+          { color:EVIDENCE_BAR, label:'Con evidencia' },
+        ] as const).map(it => (
+          <span key={it.label} style={{ ...pillBtn, color:P.textDim }}>
+            <span style={{ width:'16px', height:'10px', background:it.color, borderRadius:'3px', border:(it as {border?:string}).border, flexShrink:0 }} />
+            {it.label}
+          </span>
+        ))}
+        <span style={{ ...pillBtn, color:P.textDim }}>
+          {Object.entries(NC).map(([key, nc]) => (
+            <span key={key} title={nc.label} style={{ width:'9px', height:'9px', borderRadius:'50%', background:nc.accent }} />
+          ))}
+          Tipos de nota
+        </span>
+      </div>
+
+      {/* ── Gantt card — one table: info columns pinned, headings pinned, rows scroll ── */}
+      <div style={{ flex:1, minHeight:0, padding:'0 20px 20px' }}>
+        <div style={{
+          height:'100%', background:P.surface, border:`1px solid ${P.border}`,
+          borderRadius:'16px', boxShadow:'var(--shadow-sm)', overflow:'hidden',
+        }}>
+          <div ref={ganttRef} style={{ height:'100%', overflow:'auto' }}>
             <table style={{ borderCollapse:'separate', borderSpacing:0, tableLayout:'fixed', width:`${totalW}px` }}>
               <colgroup>
                 <col style={{ width:`${W.num}px` }} />
                 <col style={{ width:`${W.name}px` }} />
-                {showDateCols && <>
-                  <col style={{ width:`${W.start}px` }} />
-                  <col style={{ width:`${W.days}px` }} />
-                  <col style={{ width:`${W.end}px` }} />
-                </>}
+                <col style={{ width:`${W.start}px` }} />
+                <col style={{ width:`${W.days}px` }} />
+                <col style={{ width:`${W.end}px` }} />
                 {isLoggedIn && <col style={{ width:`${W.actions}px` }} />}
                 {dayColumns.map(y => <col key={y} style={{ width:`${DAY_COL}px` }} />)}
               </colgroup>
               <thead>
                 <tr style={{ height:`${HDR1_H}px` }}>
-                  <th colSpan={2 + (showDateCols ? 3 : 0) + (isLoggedIn ? 1 : 0)} style={{ ...pin(0, 0, 5), background:'#181600', borderBottom:`1px solid #252500`, borderRight:`2px solid ${P.gold}`, padding:0 }} />
+                  {/* Info headings span both heading rows, so every column (and the
+                      gold divider) is one continuous edge from the top of the table. */}
+                  <th rowSpan={2} style={lHdr({ ...pin(OFF.num, 0, 5), textAlign:'center', borderRight: infoBorder('num') })}>#</th>
+                  <th rowSpan={2} style={lHdr({ ...pin(OFF.name, 0, 5), textAlign:'left', paddingLeft:'16px', borderRight: infoBorder('name') })}>Actividad / Tarea</th>
+                  <th rowSpan={2} style={lHdr({ ...pin(OFF.start, 0, 5), textAlign:'center', borderRight: infoBorder('start') })}>Inicio</th>
+                  <th rowSpan={2} style={lHdr({ ...pin(OFF.days, 0, 5), textAlign:'center', borderRight: infoBorder('days') })}>Días H.</th>
+                  <th rowSpan={2} style={lHdr({ ...pin(OFF.end, 0, 5), textAlign:'center', borderRight: infoBorder('end') })}>Fin</th>
+                  {isLoggedIn && <th rowSpan={2} style={lHdr({ ...pin(OFF.actions, 0, 5), textAlign:'center', borderRight: infoBorder('actions') })}>Acciones</th>}
                   {monthGroups.map(grp => {
                     const even = isEvenMonth(grp.firstYmd)
                     return (
-                      <th key={grp.firstYmd} colSpan={grp.count} data-timeline style={{
+                      <th key={grp.firstYmd} colSpan={grp.count} style={{
                         ...pin(null, 0, 4),
-                        background: even ? '#1f1f1f' : '#231f10',
-                        color: even ? '#7a7a7a' : '#b09840',
-                        fontSize:'10px', fontWeight:'700', textAlign:'center',
-                        padding:'3px 4px', letterSpacing:'1.2px', textTransform:'uppercase',
-                        borderBottom:`1px solid #2a2a2a`, borderRight:`1px solid #2a2a2a`,
+                        background: even ? P.thBg : P.thBgAlt,
+                        color: even ? P.textDim : P.goldText,
+                        fontSize:'10px', fontWeight:'800', textAlign:'center',
+                        padding:'3px 4px', letterSpacing:'1.4px', textTransform:'uppercase',
+                        borderBottom:`1px solid ${P.gridLine}`, borderRight:`1px solid ${P.gridLine}`,
                         whiteSpace:'nowrap',
                       }}>
                         {grp.label}
@@ -797,34 +887,33 @@ export default function GanttPage() {
                   })}
                 </tr>
                 <tr style={{ height:`${hdr2H}px` }}>
-                  <th style={lHdr({ ...pin(OFF.num, HDR1_H, 5), textAlign:'center', fontSize:'11px', color:P.textDim, borderRight: infoBorder('num') })}>#</th>
-                  <th style={lHdr({ ...pin(OFF.name, HDR1_H, 5), textAlign:'left', paddingLeft:'14px', borderRight: infoBorder('name') })}>Actividad / Tarea</th>
-                  {showDateCols && <>
-                    <th style={lHdr({ ...pin(OFF.start, HDR1_H, 5), textAlign:'center', borderRight: infoBorder('start') })}>Inicio</th>
-                    <th style={lHdr({ ...pin(OFF.days, HDR1_H, 5), textAlign:'center', fontSize:'11px', borderRight: infoBorder('days') })}>Días H.</th>
-                    <th style={lHdr({ ...pin(OFF.end, HDR1_H, 5), textAlign:'center', borderRight: infoBorder('end') })}>Fin</th>
-                  </>}
-                  {isLoggedIn && <th style={lHdr({ ...pin(OFF.actions, HDR1_H, 5), textAlign:'center', borderRight: infoBorder('actions') })}>Acciones</th>}
                   {dayColumns.map(ymd => {
                     const today   = isToday(ymd)
                     const weekend = isWeekend(ymd)
                     const even    = isEvenMonth(ymd)
                     return (
-                      <th key={ymd} data-timeline style={{
+                      <th key={ymd} title={fmtCol(ymd, 'long')} style={{
                         ...pin(null, HDR1_H, 4),
-                        background: today ? P.todayBg : weekend
+                        background: weekend
                           ? (even ? P.mAWknd : P.mBWknd)
                           : (even ? P.mA     : P.mB),
-                        color:      today ? P.gold : weekend ? '#555' : '#4a4a4a',
-                        fontSize:   '10px', fontWeight: today ? '700' : '400',
-                        padding:    '4px 0', textAlign:'center', verticalAlign:'bottom',
-                        borderBottom:`2px solid ${today ? P.gold : P.border}`,
-                        borderRight:`1px solid #222`,
+                        padding:'0', textAlign:'center', verticalAlign:'middle',
+                        borderBottom:`2px solid ${P.gold}`,
+                        borderRight:`1px solid ${P.gridLine}`,
                         userSelect:'none',
                       }}>
-                        <div style={{ writingMode:'vertical-rl', transform:'rotate(180deg)', display:'inline-block', paddingBottom:'3px' }}>
-                          {fmtCol(ymd, dateFormat)}
-                        </div>
+                        {/* Only the day number; the month is in the row above and the
+                            full date shows on hover. Today is a gold badge. */}
+                        <span style={{
+                          display:'inline-flex', alignItems:'center', justifyContent:'center',
+                          width:'24px', height:'24px', borderRadius:'50%',
+                          background: today ? P.gold : 'transparent',
+                          color: today ? P.textDark : weekend ? P.textDim : P.text,
+                          fontSize:'12px', fontWeight: today ? '800' : weekend ? '600' : '700',
+                          fontVariantNumeric:'tabular-nums',
+                        }}>
+                          {parseLocal(ymd).getDate()}
+                        </span>
                       </th>
                     )
                   })}
@@ -839,19 +928,19 @@ export default function GanttPage() {
                   const nameExpanded = expandedNames.has(task.id)
                   const { text: shortName, truncated } = truncateName(task.name)
                   return (
-                    <tr key={task.id} style={{ height:`${ROW_H}px`, cursor:'pointer' }} onClick={() => openInfoModal(task.id)}>
+                    <tr key={task.id} className="gantt-row" style={{ height:`${ROW_H}px`, cursor:'pointer' }} onClick={() => openInfoModal(task.id)}>
                       {/* # */}
-                      <td style={lCell(rowBg, { ...pin(OFF.num, null, 2), textAlign:'center', fontSize:'12px', color:P.textDim, borderRight: infoBorder('num') })}>{num}</td>
+                      <td style={lCell(rowBg, { ...pin(OFF.num, null, 2), textAlign:'center', fontSize:'12px', fontWeight:'600', color:P.textFaint, borderRight: infoBorder('num') })}>{num}</td>
 
                       {/* Task name — the accent bar is absolute so the row is free to
                           grow when an expanded name wraps onto more lines. */}
                       <td style={lCell(rowBg, { ...pin(OFF.name, null, 2), padding:0, borderRight: infoBorder('name') })}>
-                        <div style={{ position:'absolute', top:0, bottom:0, left:0, width:'3px', background:`linear-gradient(180deg,${P.gold}99,${P.goldDark}33)` }} />
-                        <div style={{ display:'flex', alignItems:'center', paddingLeft:'3px' }}>
+                        <div style={{ position:'absolute', top:'8px', bottom:'8px', left:0, width:'3px', borderRadius:'0 3px 3px 0', background: task.completed ? '#16a34a' : P.gold }} />
+                        <div style={{ display:'flex', alignItems:'center', gap:'6px', padding:'0 10px 0 6px' }}>
                           <span
                             title={task.name}
                             style={{
-                              fontSize:'14px', fontWeight:'600', color:P.text, flex:1, padding:'8px',
+                              fontSize:'14px', fontWeight:'600', color:P.text, flex:1, minWidth:0, padding:'8px 0 8px 8px',
                               whiteSpace: nameExpanded ? 'normal' : 'nowrap',
                               overflow: nameExpanded ? 'visible' : 'hidden',
                               textOverflow: nameExpanded ? 'clip' : 'ellipsis',
@@ -865,9 +954,9 @@ export default function GanttPage() {
                               onClick={e => { e.stopPropagation(); toggleNameExpanded(task.id) }}
                               title={nameExpanded ? 'Contraer nombre' : 'Ver nombre completo'}
                               style={{
-                                flexShrink:0, marginRight:'6px', background:'transparent', border:'none',
-                                color:P.gold, cursor:'pointer', fontSize:'13px', fontWeight:'700',
-                                padding:'2px 4px', lineHeight:1,
+                                flexShrink:0, background:'transparent', border:'none',
+                                color:P.goldText, cursor:'pointer', fontSize:'14px', fontWeight:'800',
+                                padding:'2px 3px', lineHeight:1,
                                 transform: nameExpanded ? 'rotate(90deg)' : 'none', transition:'transform .15s',
                               }}
                             >›</button>
@@ -876,56 +965,52 @@ export default function GanttPage() {
                             <span
                               title={task.completedAt ? `Completada el ${fmtCell(task.completedAt, 'long')}` : 'Completada'}
                               style={{
-                                flexShrink:0, marginRight:'8px',
-                                background:'#16a34a12', border:'1px solid #16a34a88',
-                                borderRadius:'10px', padding:'2px 7px',
-                                color:'#4ade80', fontSize:'10px', fontWeight:'600', whiteSpace:'nowrap',
+                                flexShrink:0, width:'20px', height:'20px', borderRadius:'50%',
+                                background:P.successSoft, border:`1px solid ${P.successBorder}`, color:P.success,
+                                display:'flex', alignItems:'center', justifyContent:'center', fontSize:'11px', fontWeight:'800',
                               }}
                             >
-                              ✓ Completada
+                              ✓
                             </span>
                           )}
                           {noteCount > 0 && (
                             <span
-                              title="Ver notas"
+                              title={`${noteCount} ${noteCount === 1 ? 'nota' : 'notas'}`}
                               style={{
-                                flexShrink:0, marginRight:'8px',
-                                background:'#7c3aed12', border:'1px solid #7c3aed88',
-                                borderRadius:'10px', padding:'2px 7px',
-                                color:'#7c3aed', fontSize:'10px', fontWeight:'600', whiteSpace:'nowrap',
+                                flexShrink:0, background:P.purpleSoft, border:`1px solid ${P.purpleBorder}`,
+                                borderRadius:'999px', padding:'1px 7px',
+                                color:P.purple, fontSize:'11px', fontWeight:'700', whiteSpace:'nowrap',
                               }}
                             >
-                              {noteCount} Notas
+                              {noteCount} {noteCount === 1 ? 'nota' : 'notas'}
                             </span>
                           )}
                         </div>
                       </td>
 
-                      {showDateCols && <>
-                        {/* Start */}
-                        <td style={lCell(rowBg, { ...pin(OFF.start, null, 2), textAlign:'center', fontSize: dateFormat==='long'?'11px':'13px', color:P.textDim, whiteSpace:'nowrap', borderRight: infoBorder('start') })}>
-                          {fmtCell(task.startDate, dateFormat)}
-                        </td>
+                      {/* Start */}
+                      <td style={lCell(rowBg, { ...pin(OFF.start, null, 2), textAlign:'center', fontSize: dateFormat==='long'?'11px':'13px', color:P.textDim, whiteSpace:'nowrap', borderRight: infoBorder('start') })}>
+                        {fmtCell(task.startDate, dateFormat)}
+                      </td>
 
-                        {/* Days */}
-                        <td style={lCell(rowBg, { ...pin(OFF.days, null, 2), textAlign:'center', fontSize:'13px', color:P.gold, fontWeight:'700', borderRight: infoBorder('days') })}>
-                          {task.duration}
-                        </td>
+                      {/* Days */}
+                      <td style={lCell(rowBg, { ...pin(OFF.days, null, 2), textAlign:'center', fontSize:'13px', color:P.goldText, fontWeight:'800', borderRight: infoBorder('days') })}>
+                        {task.duration}
+                      </td>
 
-                        {/* End */}
-                        <td style={lCell(rowBg, { ...pin(OFF.end, null, 2), textAlign:'center', fontSize: dateFormat==='long'?'11px':'13px', color:P.textDim, whiteSpace:'nowrap', borderRight: infoBorder('end') })}>
-                          {fmtCell(endYMD, dateFormat)}
-                        </td>
-                      </>}
+                      {/* End */}
+                      <td style={lCell(rowBg, { ...pin(OFF.end, null, 2), textAlign:'center', fontSize: dateFormat==='long'?'11px':'13px', color:P.textDim, whiteSpace:'nowrap', borderRight: infoBorder('end') })}>
+                        {fmtCell(endYMD, dateFormat)}
+                      </td>
 
                       {/* Actions */}
                       {isLoggedIn && (
                         <td style={lCell(rowBg, { ...pin(OFF.actions, null, 2), textAlign:'center', borderRight: infoBorder('actions') })} onClick={e => e.stopPropagation()}>
                           <div style={{ display:'flex', gap:'6px', justifyContent:'center' }}>
-                            <button onClick={()=>openEdit(task)} style={{ background:P.surface3, color:P.text, border:`1px solid #3a3a3a`, borderRadius:'4px', padding:'4px 10px', fontSize:'12px', cursor:'pointer' }}>
+                            <button className="pill-btn" onClick={()=>openEdit(task)} style={{ ...pillBtn, padding:'4px 10px', cursor:'pointer' }}>
                               Editar
                             </button>
-                            <button onClick={()=>deleteTask(task.id)} style={{ background:P.danger, color:'#fff', border:'none', borderRadius:'4px', padding:'4px 10px', fontSize:'12px', cursor:'pointer' }}>
+                            <button onClick={()=>deleteTask(task.id)} style={{ ...pillBtn, padding:'4px 10px', cursor:'pointer', background:P.dangerSoft, color:P.dangerText, borderColor:P.dangerBorder }}>
                               Eliminar
                             </button>
                           </div>
@@ -942,37 +1027,37 @@ export default function GanttPage() {
                         const isLast    = active && (i===dayColumns.length-1 || !isActive(task, dayColumns[i+1]))
                         const clickable = active && (isLoggedIn || hasNote)
                         return (
-                          <td key={ymd} data-timeline
+                          <td key={ymd}
                             onClick={e => { if (clickable) { e.stopPropagation(); openDayCell(task, ymd) } }}
                             style={{
                               padding:0,
                               background: cellBg(ymd),
-                              borderBottom:`1px solid #222`,
-                              borderRight:`1px solid #222`,
-                              position:'relative', zIndex:0, overflow:'hidden',
+                              borderBottom:`1px solid ${P.gridLine}`,
+                              borderRight:`1px solid ${P.gridLine}`,
+                              position:'relative', zIndex:0,
                               cursor: clickable ? 'pointer' : 'default',
                             }}>
+                            {/* Each day is its own cell, but the bar covers the cell's right
+                                grid line (right:-1px) so consecutive days read as one bar.
+                                Days with evidence are painted orange within the bar. */}
                             {active && (
                               <div style={{
-                                position:'absolute', top:'8px', bottom:'8px',
-                                left: isFirst ? '2px' : 0,
-                                right: isLast  ? '2px' : 0,
-                                background: task.completed
-                                  ? 'linear-gradient(135deg,#4ade80,#16a34a 50%,#15803d)'
-                                  : `linear-gradient(135deg,${P.goldLight},${P.gold} 50%,${P.goldDark})`,
-                                borderRadius:`${isFirst?'4px':'0'} ${isLast?'4px':'0'} ${isLast?'4px':'0'} ${isFirst?'4px':'0'}`,
-                                boxShadow: task.completed ? '0 1px 6px rgba(22,163,74,0.35)' : `0 1px 6px rgba(212,175,55,0.3)`,
+                                position:'absolute', top:'10px', bottom:'10px',
+                                left: isFirst ? '3px' : 0,
+                                right: isLast  ? '3px' : '-1px',
+                                background: hasNote ? EVIDENCE_BAR
+                                  : task.completed ? 'linear-gradient(180deg,#4ade80,#16a34a)'
+                                  : `linear-gradient(180deg,${P.goldLight},${P.gold})`,
+                                borderRadius:`${isFirst?'6px':'0'} ${isLast?'6px':'0'} ${isLast?'6px':'0'} ${isFirst?'6px':'0'}`,
                               }} />
                             )}
-                            {/* Red border + dot for cells with evidence */}
-                            {hasNote && (
-                              <>
-                                <div style={{ position:'absolute', inset:0, boxShadow:'inset 0 0 0 2px #ef4444', zIndex:2, pointerEvents:'none' }} />
-                                <div style={{ position:'absolute', top:3, right:3, width:5, height:5, borderRadius:'50%', background:'#ef4444', zIndex:3 }} />
-                              </>
+                            {/* Evidence recorded on a day outside the bar (e.g. after the
+                                dates changed) still shows as its own orange block. */}
+                            {hasNote && !active && (
+                              <div style={{ position:'absolute', top:'10px', bottom:'10px', left:'3px', right:'3px', background:EVIDENCE_BAR, borderRadius:'6px' }} />
                             )}
                             {today && (
-                              <div style={{ position:'absolute', top:0, bottom:0, left:'50%', width:'1px', background:P.todayLine, zIndex:1 }} />
+                              <div style={{ position:'absolute', top:0, bottom:0, left:'50%', width:'2px', marginLeft:'-1px', background:P.todayLine, zIndex:1 }} />
                             )}
                           </td>
                         )
@@ -986,29 +1071,10 @@ export default function GanttPage() {
             {visibleTasks.length === 0 && (
               <div style={{ padding:'50px 20px', textAlign:'center', color:P.textDim }}>
                 <p style={{ fontSize:'15px', marginBottom:'18px' }}>No hay tareas.</p>
-                {isLoggedIn && <button onClick={openAdd} style={btnGold()}>+ Agregar tarea</button>}
+                {isLoggedIn && <button className="gold-btn" onClick={openAdd} style={btnGold()}>+ Agregar tarea</button>}
               </div>
             )}
           </div>
-
-          {/* Dates toggle — floats on the divider, outside the scroll container
-              so it stays put while the rows scroll. */}
-          <button
-            onClick={() => setShowDateCols(v => !v)}
-            title={showDateCols ? 'Ocultar fechas' : 'Mostrar fechas'}
-            style={{
-              position:'absolute', left:`${leftW + 1}px`, top:'50%',
-              transform:'translate(-50%,-50%)',
-              width:'26px', height:'26px', borderRadius:'50%',
-              background:P.surface2, border:`1px solid ${P.goldDark}`,
-              color:P.gold, cursor:'pointer', padding:0,
-              display:'flex', alignItems:'center', justifyContent:'center',
-              fontSize:'13px', fontWeight:'700', lineHeight:1,
-              boxShadow:'0 2px 10px rgba(0,0,0,0.55)', zIndex:10,
-            }}
-          >
-            {showDateCols ? '‹' : '›'}
-          </button>
         </div>
       </div>
 
@@ -1016,16 +1082,13 @@ export default function GanttPage() {
       {showLogin && (
         <div style={overlay} onClick={()=>{setShowLogin(false);setLoginError('');setPassword('')}}>
           <div style={modal} onClick={e=>e.stopPropagation()}>
-            <div style={{ display:'flex', alignItems:'center', gap:'12px', marginBottom:'24px' }}>
-              <div style={{ width:'3px', height:'26px', background:`linear-gradient(180deg,${P.goldLight},${P.goldDark})`, borderRadius:'2px' }} />
-              <h2 style={{ color:P.gold, fontSize:'18px', fontWeight:'700', letterSpacing:'1px' }}>INICIAR SESIÓN</h2>
-            </div>
+            <ModalTitle>Iniciar sesión</ModalTitle>
             <label style={lbl}>Contraseña</label>
             <input type="password" value={password}
               onChange={e=>setPassword(e.target.value)}
               onKeyDown={e=>e.key==='Enter'&&handleLogin()}
               placeholder="••••••••" style={inp} autoFocus />
-            {loginError && <p style={{ color:'#e05555', fontSize:'13px', marginTop:'8px' }}>{loginError}</p>}
+            {loginError && <p style={{ color:'var(--danger-text)', fontSize:'13px', marginTop:'8px' }}>{loginError}</p>}
             <div style={{ display:'flex', gap:'10px', marginTop:'22px' }}>
               <button onClick={handleLogin} style={btnGold(true)}>Entrar</button>
               <button onClick={()=>{setShowLogin(false);setLoginError('');setPassword('')}} style={btnGhost(true)}>Cancelar</button>
@@ -1039,19 +1102,19 @@ export default function GanttPage() {
         <div style={overlay} onClick={closeInfoModal}>
           <div style={{ ...modal, width:'480px', maxHeight:'86vh', overflowY:'auto', display:'flex', flexDirection:'column' }} onClick={e => { e.stopPropagation(); setColorMenuOpen(false) }}>
             <div style={{ display:'flex', alignItems:'flex-start', gap:'12px', marginBottom:'16px' }}>
-              <div style={{ width:'3px', height:'32px', background:`linear-gradient(180deg,${P.goldLight},${P.goldDark})`, borderRadius:'2px', flexShrink:0, marginTop:'2px' }} />
+              <div style={{ width:'4px', height:'32px', background:P.gold, borderRadius:'2px', flexShrink:0, marginTop:'2px' }} />
               <div style={{ flex:1, minWidth:0 }}>
                 <h2 style={{ color:P.text, fontSize:'17px', fontWeight:'800', lineHeight:1.3, wordBreak:'break-word' }}>{infoTask.name}</h2>
                 <p style={{ fontSize:'12px', color:P.textDim, marginTop:'6px' }}>
                   {fmtCell(infoTask.startDate,'long')} → {fmtCell(endDateOf(infoTask.startDate, infoTask.duration),'long')}
-                  <span style={{ color:P.gold, fontWeight:'700', marginLeft:'8px' }}>{infoTask.duration} días h.</span>
+                  <span style={{ color:P.goldText, fontWeight:'700', marginLeft:'8px' }}>{infoTask.duration} días h.</span>
                 </p>
                 {infoTask.completed && (
                   <span style={{
                     display:'inline-block', marginTop:'8px',
-                    background:'#16a34a12', border:'1px solid #16a34a88',
+                    background:'var(--success-soft)', border:'1px solid var(--success-border)',
                     borderRadius:'10px', padding:'2px 8px',
-                    color:'#4ade80', fontSize:'11px', fontWeight:'600',
+                    color:'var(--success)', fontSize:'11px', fontWeight:'600',
                   }}>
                     ✓ Completada{infoTask.completedAt ? ` el ${fmtCell(infoTask.completedAt, 'long')}` : ''}
                   </span>
@@ -1059,9 +1122,9 @@ export default function GanttPage() {
                 {infoTask.archived && (
                   <span style={{
                     display:'inline-block', marginTop:'8px', marginLeft:'6px',
-                    background:'#71717a12', border:'1px solid #71717a88',
+                    background:'var(--surface-3)', border:'1px solid var(--border-strong)',
                     borderRadius:'10px', padding:'2px 8px',
-                    color:'#a1a1aa', fontSize:'11px', fontWeight:'600',
+                    color:'var(--text-dim)', fontSize:'11px', fontWeight:'600',
                   }}>
                     Archivada
                   </span>
@@ -1087,7 +1150,7 @@ export default function GanttPage() {
                   <div style={{ marginTop:'10px' }}>
                     <button
                       onClick={async () => { if (await setTaskArchived(infoTask.id, !infoTask.archived)) closeInfoModal() }}
-                      style={{ background:'transparent', color:P.textDim, border:'1px solid #3a3a3a', borderRadius:'5px', padding:'5px 12px', fontSize:'12px', fontWeight:'600', cursor:'pointer' }}
+                      style={{ background:'transparent', color:P.textDim, border:'1px solid var(--border-strong)', borderRadius:'5px', padding:'5px 12px', fontSize:'12px', fontWeight:'600', cursor:'pointer' }}
                     >
                       {infoTask.archived ? 'Desarchivar tarea' : 'Archivar tarea'}
                     </button>
@@ -1098,7 +1161,7 @@ export default function GanttPage() {
             </div>
 
             {infoTask.notes && (
-              <div style={{ flexShrink:0, fontSize:'12px', color:'#999', background:'#151515', border:'1px solid #262626', borderRadius:'6px', padding:'8px 10px', marginBottom:'14px', whiteSpace:'pre-wrap', lineHeight:1.5 }}>
+              <div style={{ flexShrink:0, fontSize:'12px', color:'var(--text-dim)', background:'var(--surface-2)', border:'1px solid var(--border)', borderRadius:'6px', padding:'8px 10px', marginBottom:'14px', whiteSpace:'pre-wrap', lineHeight:1.5 }}>
                 {infoTask.notes}
               </div>
             )}
@@ -1108,7 +1171,7 @@ export default function GanttPage() {
             </div>
             <div style={{ flex:1, overflowY:'auto', display:'flex', flexDirection:'column', gap:'6px', paddingRight:'2px', maxHeight:'280px', marginBottom:'14px' }}>
               {infoTask.noteEntries.length === 0 && (
-                <p style={{ margin:'6px 0', fontSize:'12px', color:'#404040', fontStyle:'italic' }}>
+                <p style={{ margin:'6px 0', fontSize:'12px', color:'var(--text-faint)', fontStyle:'italic' }}>
                   Sin notas aún. Sé el primero en dejar una.
                 </p>
               )}
@@ -1123,16 +1186,16 @@ export default function GanttPage() {
                     position:'relative',
                     flexShrink:0,
                   }}>
-                    <div style={{ fontSize:'10px', color:'#555', marginBottom:'3px', paddingRight:'20px' }}>
+                    <div style={{ fontSize:'10px', color:'var(--text-faint)', marginBottom:'3px', paddingRight:'20px' }}>
                       <span style={{ color: nc.accent, fontWeight:'700' }}>{n.author}</span>
                       {' · '}{fmtNoteDate(n.createdAt)}
-                      <span style={{ marginLeft:'5px', fontSize:'9px', color:'#3a3a3a', fontStyle:'italic' }}>{nc.label}</span>
+                      <span style={{ marginLeft:'5px', fontSize:'9px', color:'var(--border-strong)', fontStyle:'italic' }}>{nc.label}</span>
                     </div>
                     <div style={{ fontSize:'13px', color: nc.text, lineHeight:1.4 }}>{n.text}</div>
                     {isLoggedIn && (
                       <button
                         onClick={() => deleteNote(infoTask.id, n.id)}
-                        style={{ position:'absolute', top:'6px', right:'8px', background:'none', border:'none', color:'#444', cursor:'pointer', fontSize:'12px', lineHeight:1, padding:'0 2px' }}
+                        style={{ position:'absolute', top:'6px', right:'8px', background:'none', border:'none', color:'var(--text-faint)', cursor:'pointer', fontSize:'12px', lineHeight:1, padding:'0 2px' }}
                         title="Eliminar nota"
                       >✕</button>
                     )}
@@ -1142,13 +1205,13 @@ export default function GanttPage() {
             </div>
 
             {/* Add note form */}
-            <div style={{ flexShrink:0, borderTop:'1px solid #2a2a2a', paddingTop:'10px', display:'flex', gap:'6px', alignItems:'center' }}>
+            <div style={{ flexShrink:0, borderTop:'1px solid var(--border)', paddingTop:'10px', display:'flex', gap:'6px', alignItems:'center' }}>
               {!isLoggedIn && (
                 <input
                   placeholder="Tu nombre *"
                   value={getPending(infoTask.id).author}
                   onChange={e => setPending(infoTask.id, { author: e.target.value })}
-                  style={{ width:'96px', background:'#0c0c10', border:'1px solid #333', borderRadius:'4px', color:P.text, fontSize:'12px', padding:'6px 8px', outline:'none', flexShrink:0 }}
+                  style={{ width:'96px', background:'var(--surface-2)', border:'1px solid var(--border-strong)', borderRadius:'4px', color:P.text, fontSize:'12px', padding:'6px 8px', outline:'none', flexShrink:0 }}
                 />
               )}
               <div style={{ position:'relative', flexShrink:0 }}>
@@ -1157,20 +1220,20 @@ export default function GanttPage() {
                   title="Tipo de nota"
                   style={{
                     display:'flex', alignItems:'center', gap:'6px',
-                    background:'#0c0c10', border:'1px solid #333', borderRadius:'4px',
+                    background:'var(--surface-2)', border:'1px solid var(--border-strong)', borderRadius:'4px',
                     padding:'6px 8px', cursor:'pointer', flexShrink:0,
                   }}
                 >
                   <span style={{ width:'12px', height:'12px', borderRadius:'50%', background: NC[getPending(infoTask.id).color].accent, flexShrink:0 }} />
                   <span style={{ fontSize:'11px', color:P.textDim, whiteSpace:'nowrap' }}>{NC[getPending(infoTask.id).color].label}</span>
-                  <span style={{ fontSize:'8px', color:'#555' }}>{colorMenuOpen ? '▴' : '▾'}</span>
+                  <span style={{ fontSize:'8px', color:'var(--text-faint)' }}>{colorMenuOpen ? '▴' : '▾'}</span>
                 </button>
                 {colorMenuOpen && (
                   <div style={{
                     position:'absolute', bottom:'calc(100% + 6px)', left:0, zIndex:10,
-                    background:'#1c1c1c', border:'1px solid #3a3a3a', borderRadius:'8px',
+                    background:'var(--surface)', border:'1px solid var(--border-strong)', borderRadius:'8px',
                     padding:'5px', display:'flex', flexDirection:'column', gap:'2px',
-                    boxShadow:'0 8px 24px rgba(0,0,0,0.45)', minWidth:'140px',
+                    boxShadow:'var(--shadow-md)', minWidth:'140px',
                   }}>
                     {(Object.keys(NC) as NoteColor[]).map(key => (
                       <button
@@ -1178,7 +1241,7 @@ export default function GanttPage() {
                         onClick={e => { e.stopPropagation(); setPending(infoTask.id, { color: key }); setColorMenuOpen(false) }}
                         style={{
                           display:'flex', alignItems:'center', gap:'8px', width:'100%',
-                          background: getPending(infoTask.id).color === key ? '#2a2a2a' : 'transparent',
+                          background: getPending(infoTask.id).color === key ? 'var(--border)' : 'transparent',
                           border:'none', borderRadius:'5px', padding:'6px 8px', cursor:'pointer', textAlign:'left',
                         }}
                       >
@@ -1194,7 +1257,7 @@ export default function GanttPage() {
                 value={getPending(infoTask.id).text}
                 onChange={e => setPending(infoTask.id, { text: e.target.value })}
                 onKeyDown={e => e.key === 'Enter' && addNote(infoTask)}
-                style={{ flex:1, background:'#0c0c10', border:'1px solid #333', borderRadius:'4px', color:P.text, fontSize:'12px', padding:'6px 9px', outline:'none', minWidth:0 }}
+                style={{ flex:1, background:'var(--surface-2)', border:'1px solid var(--border-strong)', borderRadius:'4px', color:P.text, fontSize:'12px', padding:'6px 9px', outline:'none', minWidth:0 }}
               />
               <button
                 onClick={() => addNote(infoTask)}
@@ -1212,13 +1275,10 @@ export default function GanttPage() {
       {showJuntaModal && (
         <div style={overlay} onClick={closeJuntaModal}>
           <div style={modal} onClick={e=>e.stopPropagation()}>
-            <div style={{ display:'flex', alignItems:'center', gap:'12px', marginBottom:'24px' }}>
-              <div style={{ width:'3px', height:'26px', background:`linear-gradient(180deg,${NC.blue.text},${NC.blue.border})`, borderRadius:'2px' }} />
-              <h2 style={{ color:NC.blue.text, fontSize:'18px', fontWeight:'700', letterSpacing:'1px' }}>AGENDAR JUNTA</h2>
-            </div>
+            <ModalTitle color='#2563eb'>Agendar junta</ModalTitle>
             {juntaSaved ? (
               <>
-                <p style={{ color:'#4ade80', fontSize:'14px', fontWeight:'600' }}>✓ Junta agendada correctamente.</p>
+                <p style={{ color:'var(--success)', fontSize:'14px', fontWeight:'600' }}>✓ Junta agendada correctamente.</p>
                 <div style={{ display:'flex', gap:'10px', marginTop:'22px' }}>
                   <button onClick={closeJuntaModal} style={btnGold(true)}>Cerrar</button>
                 </div>
@@ -1260,23 +1320,20 @@ export default function GanttPage() {
       {showArchivedList && (
         <div style={overlay} onClick={()=>setShowArchivedList(false)}>
           <div style={{ ...modal, width:'520px', maxHeight:'80vh', overflowY:'auto' }} onClick={e=>e.stopPropagation()}>
-            <div style={{ display:'flex', alignItems:'center', gap:'12px', marginBottom:'20px' }}>
-              <div style={{ width:'3px', height:'26px', background:`linear-gradient(180deg,${P.goldLight},${P.goldDark})`, borderRadius:'2px' }} />
-              <h2 style={{ color:P.gold, fontSize:'18px', fontWeight:'700', letterSpacing:'1px' }}>TAREAS ARCHIVADAS</h2>
-            </div>
+            <ModalTitle>Tareas archivadas</ModalTitle>
             {archivedTasks.length === 0 ? (
               <p style={{ color:P.textDim, fontSize:'13px' }}>No hay tareas archivadas.</p>
             ) : (
               <div style={{ display:'flex', flexDirection:'column', gap:'10px' }}>
                 {archivedTasks.map(t => (
-                  <div key={t.id} style={{ background:P.surface3, border:'1px solid #333', borderRadius:'8px', padding:'12px 14px', display:'flex', justifyContent:'space-between', alignItems:'center', gap:'10px' }}>
+                  <div key={t.id} style={{ background:P.surface3, border:'1px solid var(--border-strong)', borderRadius:'8px', padding:'12px 14px', display:'flex', justifyContent:'space-between', alignItems:'center', gap:'10px' }}>
                     <div style={{ flex:1, minWidth:0 }}>
                       <p style={{ color:P.text, fontSize:'14px', fontWeight:'700', wordBreak:'break-word' }}>{t.name}</p>
                       <p style={{ color:P.textDim, fontSize:'12px', marginTop:'2px' }}>
                         {fmtCell(t.startDate,'long')} → {fmtCell(endDateOf(t.startDate, t.duration),'long')}
                       </p>
                       {t.completedAt && (
-                        <p style={{ color:'#4ade80', fontSize:'12px', marginTop:'4px', fontWeight:'600' }}>✓ Completada el {fmtCell(t.completedAt,'long')}</p>
+                        <p style={{ color:'var(--success)', fontSize:'12px', marginTop:'4px', fontWeight:'600' }}>✓ Completada el {fmtCell(t.completedAt,'long')}</p>
                       )}
                     </div>
                     <div style={{ display:'flex', flexDirection:'column', gap:'6px', flexShrink:0 }}>
@@ -1296,7 +1353,7 @@ export default function GanttPage() {
                         {pdfLoadingId === t.id ? 'Generando…' : 'PDF'}
                       </button>
                       {isLoggedIn && (
-                        <button onClick={()=>setTaskArchived(t.id, false)} style={{ background:'transparent', color:P.gold, border:`1px solid ${P.goldDark}`, borderRadius:'4px', padding:'5px 10px', fontSize:'12px', fontWeight:'600', cursor:'pointer' }}>
+                        <button onClick={()=>setTaskArchived(t.id, false)} style={{ background:'transparent', color:P.goldText, border:`1px solid ${P.goldDark}`, borderRadius:'4px', padding:'5px 10px', fontSize:'12px', fontWeight:'600', cursor:'pointer' }}>
                           Desarchivar
                         </button>
                       )}
@@ -1306,7 +1363,7 @@ export default function GanttPage() {
               </div>
             )}
             {!isLoggedIn && archivedTasks.length > 0 && (
-              <p style={{ color:'#555', fontSize:'12px', marginTop:'14px' }}>Inicia sesión para desarchivar tareas.</p>
+              <p style={{ color:'var(--text-faint)', fontSize:'12px', marginTop:'14px' }}>Inicia sesión para desarchivar tareas.</p>
             )}
             <div style={{ display:'flex', marginTop:'20px' }}>
               <button onClick={()=>setShowArchivedList(false)} style={btnGhost(true)}>Cerrar</button>
@@ -1319,14 +1376,14 @@ export default function GanttPage() {
       {showSummary && (
         <div style={overlay} onClick={()=>setShowSummary(false)}>
           <div style={{ ...modal, width:'640px', maxHeight:'85vh', overflowY:'auto' }} onClick={e=>e.stopPropagation()}>
-            <div style={{ display:'flex', alignItems:'center', gap:'12px', marginBottom:'16px' }}>
-              <div style={{ width:'3px', height:'26px', background:`linear-gradient(180deg,${P.goldLight},${P.goldDark})`, borderRadius:'2px' }} />
-              <h2 style={{ color:P.gold, fontSize:'18px', fontWeight:'700', letterSpacing:'1px', flex:1 }}>RESUMEN</h2>
+            <div style={{ display:'flex', alignItems:'center', gap:'12px', marginBottom:'18px' }}>
+              <div style={{ width:'4px', height:'24px', background:P.gold, borderRadius:'2px' }} />
+              <h2 style={{ color:P.text, fontSize:'18px', fontWeight:'800', flex:1 }}>Resumen</h2>
               {summary && !summaryLoading && (
                 <span style={{
                   fontSize:'11px', fontWeight:'700', letterSpacing:'0.5px', borderRadius:'999px', padding:'3px 10px',
                   color: summary.source === 'ai' ? NC.purple.text : P.textDim,
-                  border: `1px solid ${summary.source === 'ai' ? NC.purple.border : '#3a3a3a'}`,
+                  border: `1px solid ${summary.source === 'ai' ? NC.purple.border : 'var(--border-strong)'}`,
                 }}>
                   {summary.source === 'ai' ? 'Generado con IA' : 'Resumen básico'}
                 </span>
@@ -1341,12 +1398,12 @@ export default function GanttPage() {
               <>
                 <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(100px,1fr))', gap:'8px', marginBottom:'6px' }}>
                   {([
-                    { label:'Completadas', value:summary.totals.completadas, color:'#4ade80' },
-                    { label:'En curso',    value:summary.totals.enCurso,     color:P.gold },
+                    { label:'Completadas', value:summary.totals.completadas, color:'var(--success)' },
+                    { label:'En curso',    value:summary.totals.enCurso,     color:P.goldText },
                     { label:'Vencidas',    value:summary.totals.vencidas,    color:NC.red.text },
                     { label:'Por iniciar', value:summary.totals.porIniciar,  color:NC.blue.text },
                   ]).map(k => (
-                    <div key={k.label} style={{ background:P.surface3, border:'1px solid #333', borderRadius:'8px', padding:'10px 12px' }}>
+                    <div key={k.label} style={{ background:P.surface3, border:'1px solid var(--border-strong)', borderRadius:'8px', padding:'10px 12px' }}>
                       <p style={{ color:k.color, fontSize:'22px', fontWeight:'800', lineHeight:1 }}>{k.value}</p>
                       <p style={{ color:P.textDim, fontSize:'11px', marginTop:'5px', textTransform:'uppercase', letterSpacing:'0.5px' }}>{k.label}</p>
                     </div>
@@ -1377,10 +1434,7 @@ export default function GanttPage() {
       {showJuntasList && (
         <div style={overlay} onClick={()=>setShowJuntasList(false)}>
           <div style={{ ...modal, width:'500px', maxHeight:'80vh', overflowY:'auto' }} onClick={e=>e.stopPropagation()}>
-            <div style={{ display:'flex', alignItems:'center', gap:'12px', marginBottom:'20px' }}>
-              <div style={{ width:'3px', height:'26px', background:`linear-gradient(180deg,${NC.blue.text},${NC.blue.border})`, borderRadius:'2px' }} />
-              <h2 style={{ color:NC.blue.text, fontSize:'18px', fontWeight:'700', letterSpacing:'1px' }}>JUNTAS AGENDADAS</h2>
-            </div>
+            <ModalTitle color='#2563eb'>Juntas agendadas</ModalTitle>
             {meetingsLoading ? (
               <p style={{ color:P.textDim, fontSize:'13px' }}>Cargando…</p>
             ) : meetings.length === 0 ? (
@@ -1388,7 +1442,7 @@ export default function GanttPage() {
             ) : (
               <div style={{ display:'flex', flexDirection:'column', gap:'10px' }}>
                 {meetings.map(m => (
-                  <div key={m.id} style={{ background:P.surface3, border:'1px solid #333', borderRadius:'8px', padding:'12px 14px', display:'flex', justifyContent:'space-between', gap:'10px' }}>
+                  <div key={m.id} style={{ background:P.surface3, border:'1px solid var(--border-strong)', borderRadius:'8px', padding:'12px 14px', display:'flex', justifyContent:'space-between', gap:'10px' }}>
                     <div style={{ flex:1, minWidth:0 }}>
                       <p style={{ color:P.text, fontSize:'14px', fontWeight:'700' }}>{m.name}</p>
                       <p style={{ color:P.textDim, fontSize:'12px', marginTop:'2px' }}>{m.reason}</p>
@@ -1412,28 +1466,28 @@ export default function GanttPage() {
       {activeDayCell && (
         <div style={overlay} onClick={closeDayModal}>
           <div style={{
-            background:'#140c0c', border:'1px solid #dc2626',
-            borderRadius:'12px', padding:'28px 32px', width:'560px', maxWidth:'96vw',
-            maxHeight:'90vh', overflowY:'auto',
-            boxShadow:'0 0 50px rgba(220,38,38,0.18)',
+            background:P.surface, border:`1px solid ${P.border}`, borderTop:'4px solid #dc2626',
+            borderRadius:'16px', padding:'28px 32px', width:'560px', maxWidth:'96vw',
+            maxHeight:'90vh', overflowY:'auto', color:P.text,
+            boxShadow:'var(--shadow-lg)',
           }} onClick={e => e.stopPropagation()}>
 
             {/* Header */}
             <div style={{ display:'flex', alignItems:'flex-start', gap:'12px', marginBottom:'20px' }}>
-              <div style={{ width:'3px', height:'32px', background:'linear-gradient(180deg,#f87171,#991b1b)', borderRadius:'2px', flexShrink:0, marginTop:'2px' }} />
+              <div style={{ width:'4px', height:'32px', background:'#dc2626', borderRadius:'2px', flexShrink:0, marginTop:'2px' }} />
               <div style={{ flex:1 }}>
-                <h2 style={{ color:'#f87171', fontSize:'15px', fontWeight:'800', letterSpacing:'1.5px', textTransform:'uppercase' }}>
+                <h2 style={{ color:'var(--danger-text)', fontSize:'15px', fontWeight:'800', letterSpacing:'1.5px', textTransform:'uppercase' }}>
                   {dayNoteMode === 'view' ? 'Evidencia' : dayNoteMode === 'add' ? 'Añadir Evidencia' : 'Editar Evidencia'}
                 </h2>
-                <p style={{ fontSize:'12px', color:'#555', marginTop:'3px' }}>
-                  {activeDayCell.task.name} <span style={{ color:'#333' }}>·</span> {fmtCell(activeDayCell.date, 'long')}
+                <p style={{ fontSize:'12px', color:'var(--text-faint)', marginTop:'3px' }}>
+                  {activeDayCell.task.name} <span style={{ color:'var(--border-strong)' }}>·</span> {fmtCell(activeDayCell.date, 'long')}
                 </p>
               </div>
-              <button onClick={closeDayModal} style={{ background:'none', border:'none', color:'#555', cursor:'pointer', fontSize:'20px', lineHeight:1, padding:'0 2px', flexShrink:0 }}>✕</button>
+              <button onClick={closeDayModal} style={{ background:'none', border:'none', color:'var(--text-faint)', cursor:'pointer', fontSize:'20px', lineHeight:1, padding:'0 2px', flexShrink:0 }}>✕</button>
             </div>
 
             {dayNoteLoading && (
-              <p style={{ color:'#444', textAlign:'center', padding:'28px 0', fontSize:'13px' }}>Cargando evidencia...</p>
+              <p style={{ color:'var(--text-faint)', textAlign:'center', padding:'28px 0', fontSize:'13px' }}>Cargando evidencia...</p>
             )}
 
             {/* VIEW MODE */}
@@ -1445,7 +1499,7 @@ export default function GanttPage() {
                   </h3>
                 )}
                 {activeDayNote.text && (
-                  <p style={{ fontSize:'14px', color:'#999', lineHeight:1.7, marginBottom:'16px', whiteSpace:'pre-wrap' }}>
+                  <p style={{ fontSize:'14px', color:'var(--text-dim)', lineHeight:1.7, marginBottom:'16px', whiteSpace:'pre-wrap' }}>
                     {activeDayNote.text}
                   </p>
                 )}
@@ -1458,7 +1512,7 @@ export default function GanttPage() {
                       <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(150px,1fr))', gap:'8px' }}>
                         {activeDayNote.files.filter(f => f.fileType === 'image').map(f => (
                           <div key={f.id} onClick={() => openFile(f)} title="Ver imagen"
-                            style={{ display:'block', borderRadius:'6px', overflow:'hidden', border:'1px solid #2a2a2a', background:'#0d0d0d', aspectRatio:'4/3', cursor:'pointer' }}>
+                            style={{ display:'block', borderRadius:'6px', overflow:'hidden', border:'1px solid var(--border)', background:'var(--surface-3)', aspectRatio:'4/3', cursor:'pointer' }}>
                             <img src={f.fileUrl} alt={f.fileName} style={{ width:'100%', height:'100%', objectFit:'cover', display:'block' }} />
                           </div>
                         ))}
@@ -1467,21 +1521,21 @@ export default function GanttPage() {
                     {/* PDF links */}
                     {activeDayNote.files.filter(f => f.fileType === 'pdf').map(f => (
                       <button key={f.id} onClick={() => openFile(f)}
-                        style={{ display:'inline-flex', alignItems:'center', gap:'8px', padding:'10px 16px', background:'#1f0f0f', border:'1px solid #7f1d1d', borderRadius:'8px', color:'#f87171', fontSize:'13px', fontWeight:'600', cursor:'pointer' }}>
+                        style={{ display:'inline-flex', alignItems:'center', gap:'8px', padding:'10px 16px', background:'var(--danger-soft)', border:'1px solid var(--danger-border)', borderRadius:'8px', color:'var(--danger-text)', fontSize:'13px', fontWeight:'600', cursor:'pointer' }}>
                         📄 {f.fileName || 'Abrir PDF'}
                       </button>
                     ))}
                   </div>
                 )}
 
-                <p style={{ fontSize:'11px', color:'#3a3a3a', marginTop:'10px' }}>
+                <p style={{ fontSize:'11px', color:'var(--border-strong)', marginTop:'10px' }}>
                   {activeDayNote.author} · {fmtNoteDate(activeDayNote.createdAt)}
                   {activeDayNote.files.length > 0 && ` · ${activeDayNote.files.length} archivo${activeDayNote.files.length > 1 ? 's' : ''}`}
                 </p>
                 {isLoggedIn && (
                   <div style={{ display:'flex', gap:'10px', marginTop:'20px' }}>
                     <button onClick={() => { setDayNoteMode('edit'); setPendingFiles([]) }} style={btnGhost(true)}>Editar</button>
-                    <button onClick={deleteDayNote} style={{ ...btnGhost(true), color:'#f87171', borderColor:'#7f1d1d' }}>Eliminar evidencia</button>
+                    <button onClick={deleteDayNote} style={{ ...btnGhost(true), color:'var(--danger-text)', borderColor:'var(--danger-border)' }}>Eliminar evidencia</button>
                   </div>
                 )}
               </div>
@@ -1513,13 +1567,13 @@ export default function GanttPage() {
                       {activeDayNote.files.map(f => (
                         <div key={f.id} style={{ position:'relative', borderRadius:'6px', overflow:'visible' }}>
                           {f.fileType === 'image' ? (
-                            <div style={{ width:'90px', height:'70px', borderRadius:'6px', overflow:'hidden', border:'1px solid #333', background:'#0d0d0d' }}>
+                            <div style={{ width:'90px', height:'70px', borderRadius:'6px', overflow:'hidden', border:'1px solid var(--border-strong)', background:'var(--surface-3)' }}>
                               <img src={f.fileUrl} alt={f.fileName} style={{ width:'100%', height:'100%', objectFit:'cover' }} />
                             </div>
                           ) : (
-                            <div style={{ width:'90px', height:'70px', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', border:'1px solid #333', borderRadius:'6px', background:'#1f0f0f', gap:'4px' }}>
+                            <div style={{ width:'90px', height:'70px', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', border:'1px solid var(--border-strong)', borderRadius:'6px', background:'var(--danger-soft)', gap:'4px' }}>
                               <span style={{ fontSize:'22px' }}>📄</span>
-                              <span style={{ fontSize:'9px', color:'#888', textAlign:'center', padding:'0 4px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', width:'82px' }}>{f.fileName}</span>
+                              <span style={{ fontSize:'9px', color:'var(--text-dim)', textAlign:'center', padding:'0 4px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', width:'82px' }}>{f.fileName}</span>
                             </div>
                           )}
                           <button
@@ -1537,12 +1591,12 @@ export default function GanttPage() {
                 <div style={{ marginTop:'16px' }}>
                   <label style={lbl}>
                     {dayNoteMode === 'edit' ? 'Añadir más archivos' : 'Fotos o PDFs de evidencia'}
-                    <span style={{ marginLeft:'6px', color:'#3a3a3a', textTransform:'none', letterSpacing:0 }}>(múltiples · máx. {MAX_FILE_SIZE_MB} MB c/u)</span>
+                    <span style={{ marginLeft:'6px', color:'var(--border-strong)', textTransform:'none', letterSpacing:0 }}>(múltiples · máx. {MAX_FILE_SIZE_MB} MB c/u)</span>
                   </label>
                   <input
                     type="file" multiple accept="image/*,.pdf"
                     onChange={handleFilesChange}
-                    style={{ display:'block', color:'#888', fontSize:'13px', marginBottom:'10px', cursor:'pointer' }}
+                    style={{ display:'block', color:'var(--text-dim)', fontSize:'13px', marginBottom:'10px', cursor:'pointer' }}
                   />
                   {/* Pending files preview */}
                   {pendingFiles.length > 0 && (
@@ -1550,19 +1604,19 @@ export default function GanttPage() {
                       {pendingFiles.map((f, i) => (
                         <div key={i} style={{ position:'relative' }}>
                           {f.fileType === 'image' ? (
-                            <div onClick={() => openFile(f)} title="Ver imagen" style={{ width:'90px', height:'70px', borderRadius:'6px', overflow:'hidden', border:'1px solid #444', background:'#0d0d0d', cursor:'pointer' }}>
+                            <div onClick={() => openFile(f)} title="Ver imagen" style={{ width:'90px', height:'70px', borderRadius:'6px', overflow:'hidden', border:'1px solid var(--text-faint)', background:'var(--surface-3)', cursor:'pointer' }}>
                               <img src={f.fileUrl} alt={f.fileName} style={{ width:'100%', height:'100%', objectFit:'cover' }} />
                             </div>
                           ) : (
-                            <div style={{ width:'90px', height:'70px', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', border:'1px solid #444', borderRadius:'6px', background:'#1f0f0f', gap:'4px' }}>
+                            <div style={{ width:'90px', height:'70px', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', border:'1px solid var(--text-faint)', borderRadius:'6px', background:'var(--danger-soft)', gap:'4px' }}>
                               <span style={{ fontSize:'22px' }}>📄</span>
-                              <span style={{ fontSize:'9px', color:'#888', textAlign:'center', padding:'0 4px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', width:'82px' }}>{f.fileName}</span>
+                              <span style={{ fontSize:'9px', color:'var(--text-dim)', textAlign:'center', padding:'0 4px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', width:'82px' }}>{f.fileName}</span>
                             </div>
                           )}
                           <button
                             onClick={() => removePendingFile(i)}
                             title="Quitar"
-                            style={{ position:'absolute', top:'-6px', right:'-6px', width:'18px', height:'18px', borderRadius:'50%', background:'#555', border:'none', color:'#fff', fontSize:'10px', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', fontWeight:'700', zIndex:10 }}
+                            style={{ position:'absolute', top:'-6px', right:'-6px', width:'18px', height:'18px', borderRadius:'50%', background:'var(--text-faint)', border:'none', color:'#fff', fontSize:'10px', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', fontWeight:'700', zIndex:10 }}
                           >✕</button>
                         </div>
                       ))}
@@ -1602,12 +1656,7 @@ export default function GanttPage() {
       {showTaskModal && (
         <div style={overlay} onClick={()=>setShowTaskModal(false)}>
           <div style={{ ...modal, width:'460px', maxHeight:'92vh', overflowY:'auto' }} onClick={e=>e.stopPropagation()}>
-            <div style={{ display:'flex', alignItems:'center', gap:'12px', marginBottom:'24px' }}>
-              <div style={{ width:'3px', height:'26px', background:`linear-gradient(180deg,${P.goldLight},${P.goldDark})`, borderRadius:'2px' }} />
-              <h2 style={{ color:P.gold, fontSize:'18px', fontWeight:'700', letterSpacing:'1px' }}>
-                {editingTask ? 'EDITAR TAREA' : 'NUEVA TAREA'}
-              </h2>
-            </div>
+            <ModalTitle>{editingTask ? 'Editar tarea' : 'Nueva tarea'}</ModalTitle>
             <label style={lbl}>Nombre de la tarea</label>
             <input value={form.name} onChange={e=>setForm(p=>({...p,name:e.target.value}))}
               placeholder="Descripción de la tarea..." style={inp} autoFocus />
@@ -1624,7 +1673,7 @@ export default function GanttPage() {
               style={{...inp,minHeight:'60px',resize:'vertical',fontFamily:'inherit'}} />
             {editingTask && (
               <>
-                <label style={{...lbl,marginTop:'14px'}}>Nota del cambio <span style={{ color:'#555', textTransform:'none', letterSpacing:0 }}>(opcional — se guardará en el historial)</span></label>
+                <label style={{...lbl,marginTop:'14px'}}>Nota del cambio <span style={{ color:'var(--text-faint)', textTransform:'none', letterSpacing:0 }}>(opcional — se guardará en el historial)</span></label>
                 <input
                   value={form.changeNote}
                   onChange={e=>setForm(p=>({...p,changeNote:e.target.value}))}
@@ -1657,7 +1706,7 @@ export default function GanttPage() {
                         style={{ width:'16px', height:'16px', accentColor:P.gold, cursor:'pointer' }}
                       />
                       <span style={{ fontSize:'13px', color:P.text, fontWeight:'600' }}>Marcar como archivada</span>
-                      <span style={{ fontSize:'11px', color:'#555' }}>(se oculta del cronograma)</span>
+                      <span style={{ fontSize:'11px', color:'var(--text-faint)' }}>(se oculta del cronograma)</span>
                     </label>
                   </>
                 )}

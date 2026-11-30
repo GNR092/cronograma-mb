@@ -4,32 +4,172 @@
   padding: 0;
 }
 
+/* ── Theme tokens ─────────────────────────────────────────────────────────────
+   Light is the default; <html data-theme="dark"> switches every token.
+   The page reads them through the P palette in app/page.tsx. */
+:root {
+  color-scheme: light;
+
+  --bg:            #e9e9ec;
+  --dot:           rgba(20, 27, 45, 0.07);
+  --surface:       #ffffff;
+  --surface-2:     #f7f7f9;
+  --surface-3:     #f0f1f4;
+  --border:        #e3e4e9;
+  --border-strong: #cfd1d8;
+
+  --text:          #16181d;
+  --text-dim:      #5f6472;
+  --text-faint:    #9a9fab;
+
+  --nav:           #151b2c;
+  --nav-border:    #151b2c;
+  --nav-text:      #f1f3f8;
+  --nav-dim:       #aab1c3;
+
+  --gold:          #e8b10f;
+  --gold-light:    #f6cf4a;
+  --gold-dark:     #c99200;
+  --gold-text:     #9a7000;
+  --gold-soft:     #fdf3d3;
+  --on-gold:       #1b1400;
+
+  --success:        #15803d;
+  --success-soft:   #e7f6ec;
+  --success-border: #9fd8b2;
+  --danger:         #c62828;
+  --danger-text:    #b91c1c;
+  --danger-soft:    #fdecec;
+  --danger-border:  #f3b4b4;
+  --purple:         #6d28d9;
+  --purple-soft:    #f1ebfd;
+  --purple-border:  #cdb8f5;
+
+  /* Gantt */
+  --th-bg:      #f7f7f9;
+  --th-bg-alt:  #fbf6e6;
+  --row-even:   #ffffff;
+  --row-odd:    #fafafc;
+  --grid-a:     #ffffff;
+  --grid-a-wk:  #eff0f3;
+  --grid-b:     #fdfaf1;
+  --grid-b-wk:  #f1ede1;
+  --grid-line:  #ececf0;
+  --today-bg:   #fff1c2;
+  --today-line: rgba(201, 146, 0, 0.55);
+
+  --overlay:    rgba(17, 22, 35, 0.55);
+  --shadow-sm:  0 1px 2px rgba(17, 22, 35, 0.05), 0 2px 8px rgba(17, 22, 35, 0.05);
+  --shadow-md:  0 8px 24px rgba(17, 22, 35, 0.12);
+  --shadow-lg:  0 24px 60px rgba(17, 22, 35, 0.22);
+  --scroll-thumb: #c4c7d0;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg:            #0d1119;
+  --dot:           rgba(255, 255, 255, 0.035);
+  --surface:       #151a26;
+  --surface-2:     #1a2030;
+  --surface-3:     #202738;
+  --border:        #252d3f;
+  --border-strong: #343e55;
+
+  --text:          #e8eaf0;
+  --text-dim:      #949bae;
+  --text-faint:    #626a7e;
+
+  --nav:           #0a0e16;
+  --nav-border:    #232a3b;
+  --nav-text:      #f1f3f8;
+  --nav-dim:       #9aa1b3;
+
+  --gold:          #e8b10f;
+  --gold-light:    #f6cf4a;
+  --gold-dark:     #c99200;
+  --gold-text:     #f1c43a;
+  --gold-soft:     #2c2512;
+  --on-gold:       #1b1400;
+
+  --success:        #4ade80;
+  --success-soft:   #0f2a1b;
+  --success-border: #1f6b3e;
+  --danger:         #b42323;
+  --danger-text:    #f87171;
+  --danger-soft:    #2a1416;
+  --danger-border:  #7f1d1d;
+  --purple:         #a78bfa;
+  --purple-soft:    #1f1835;
+  --purple-border:  #4c3a8c;
+
+  --th-bg:      #1a2030;
+  --th-bg-alt:  #221f17;
+  --row-even:   #151a26;
+  --row-odd:    #171d2a;
+  --grid-a:     #151a26;
+  --grid-a-wk:  #1c2232;
+  --grid-b:     #1a1b1f;
+  --grid-b-wk:  #22221f;
+  --grid-line:  #212839;
+  --today-bg:   #2e2711;
+  --today-line: rgba(241, 196, 58, 0.5);
+
+  --overlay:    rgba(3, 5, 10, 0.72);
+  --shadow-sm:  0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md:  0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg:  0 24px 60px rgba(0, 0, 0, 0.6);
+  --scroll-thumb: #39435a;
+}
+
 html, body {
   height: 100%;
 }
 
 body {
-  background: #1a1a1a;
-  color: #e8e8e8;
-  font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+  color: var(--text);
+  font-family: 'Segoe UI', system-ui, -apple-system, Arial, Helvetica, sans-serif;
+  transition: background-color .2s ease;
 }
 
-input[type="date"]::-webkit-calendar-picker-indicator {
-  filter: invert(0.8);
+/* ── Scrollbars: thin, quiet, gold on hover ───────────────────────────────── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
 }
-
-/* Custom scrollbar */
 ::-webkit-scrollbar {
-  height: 8px;
-  width: 8px;
+  height: 10px;
+  width: 10px;
 }
 ::-webkit-scrollbar-track {
-  background: #111;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d4af37;
-  border-radius: 4px;
+  background: var(--scroll-thumb);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #f0d060;
+  background: var(--gold);
+  background-clip: padding-box;
 }
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ── Hover states the inline styles can't express ─────────────────────────── */
+.nav-btn { transition: background-color .15s, color .15s; }
+.nav-btn:hover { background: rgba(255, 255, 255, 0.08) !important; color: var(--nav-text) !important; }
+
+.pill-btn { transition: border-color .15s, background-color .15s; }
+.pill-btn:hover { border-color: var(--gold) !important; }
+
+.gold-btn { transition: filter .15s; }
+.gold-btn:hover:not(:disabled) { filter: brightness(1.06); }
+
+.gantt-row:hover > td { filter: brightness(0.985); }
+:root[data-theme="dark"] .gantt-row:hover > td { filter: brightness(1.12); }
