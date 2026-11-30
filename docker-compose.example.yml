@@ -4,6 +4,7 @@ services:
     container_name: cronogramamb
     environment:
       DATABASE_URL: postgresql://mbuser:CHANGE_ME@dbpostgre:5432/cronograma
+      ANTHROPIC_API_KEY: CHANGE_ME  # opcional, para el resumen con IA
     volumes:
       - ./data/evidencias:/app/data/evidencias
     labels:
