@@ -1170,11 +1170,28 @@ export default function GanttPage() {
                         <p style={{ color:'#4ade80', fontSize:'12px', marginTop:'4px', fontWeight:'600' }}>✓ Completada el {fmtCell(t.completedAt,'long')}</p>
                       )}
                     </div>
-                    {isLoggedIn && (
-                      <button onClick={()=>setTaskArchived(t.id, false)} style={{ background:'transparent', color:P.gold, border:`1px solid ${P.goldDark}`, borderRadius:'4px', padding:'5px 10px', fontSize:'12px', fontWeight:'600', cursor:'pointer', flexShrink:0 }}>
-                        Desarchivar
+                    <div style={{ display:'flex', flexDirection:'column', gap:'6px', flexShrink:0 }}>
+                      <button
+                        onClick={() => downloadPdf(t.id)}
+                        disabled={pdfLoadingId !== null}
+                        title="Descargar un PDF con todas las fechas y descripciones de la tarea"
+                        style={{
+                          display:'inline-flex', alignItems:'center', justifyContent:'center', gap:'6px',
+                          background:`linear-gradient(135deg,${P.gold},${P.goldDark})`, color:P.textDark,
+                          border:'none', borderRadius:'4px', padding:'6px 10px',
+                          fontSize:'12px', fontWeight:'700',
+                          cursor: pdfLoadingId ? 'wait' : 'pointer', opacity: pdfLoadingId && pdfLoadingId !== t.id ? 0.5 : 1,
+                        }}
+                      >
+                        <DownloadIcon />
+                        {pdfLoadingId === t.id ? 'Generando…' : 'PDF'}
                       </button>
-                    )}
+                      {isLoggedIn && (
+                        <button onClick={()=>setTaskArchived(t.id, false)} style={{ background:'transparent', color:P.gold, border:`1px solid ${P.goldDark}`, borderRadius:'4px', padding:'5px 10px', fontSize:'12px', fontWeight:'600', cursor:'pointer' }}>
+                          Desarchivar
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
