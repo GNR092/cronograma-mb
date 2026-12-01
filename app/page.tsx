@@ -395,15 +395,63 @@ export default function GanttPage() {
     ro.observe(el)
     return () => { window.removeEventListener('wheel', onWheel); ro.disconnect(); cancelAnimationFrame(raf) }
   }, [mounted])
-  // Keep the chart and the timeline scrollbar at the same horizontal position.
-  // Setting an unchanged scrollLeft fires no event, so this can't loop.
-  const syncFromGantt = () => {
-    const g = ganttRef.current, h = hScrollRef.current
-    if (g && h && h.scrollLeft !== g.scrollLeft) h.scrollLeft = g.scrollLeft
+  // Timeline scrollbar, drawn by hand: a native one is dropped by Windows (it
+  // snaps back) when the pointer strays too far from it mid-drag. This one
+  // captures the pointer, so the drag follows the mouse until the button is
+  // released, wherever the cursor goes.
+  const tlThumbRef = useRef<HTMLDivElement>(null)
+  const tlDrag = useRef<{ pointerId: number; startX: number; startLeft: number } | null>(null)
+  const MIN_THUMB = 48
+  // Thumb geometry from the chart's current scroll state.
+  const tlMetrics = () => {
+    const g = ganttRef.current, track = hScrollRef.current
+    if (!g || !track) return null
+    const range = g.scrollWidth - g.clientWidth
+    const trackW = track.clientWidth
+    // Visible share of the timeline only (the pinned task columns don't scroll).
+    // The track is exactly as wide as the visible timeline.
+    const visible = trackW / Math.max(1, range + trackW)
+    const thumbW = Math.min(trackW, Math.max(MIN_THUMB, trackW * visible))
+    return { g, range, trackW, thumbW, free: Math.max(1, trackW - thumbW) }
   }
-  const syncFromBar = () => {
-    const g = ganttRef.current, h = hScrollRef.current
-    if (g && h && g.scrollLeft !== h.scrollLeft) g.scrollLeft = h.scrollLeft
+  // Mirrors the chart's position onto the thumb (written to the DOM directly,
+  // so scrolling never re-renders the page).
+  const syncFromGantt = () => {
+    const m = tlMetrics(), thumb = tlThumbRef.current
+    if (!m || !thumb) return
+    thumb.style.width = `${m.thumbW}px`
+    thumb.style.transform = `translateX(${m.range > 0 ? m.free * m.g.scrollLeft / m.range : 0}px)`
+  }
+  // Resizes, new columns, filters… can all change the thumb's size.
+  useEffect(() => { syncFromGantt() })
+
+  const onThumbPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    e.preventDefault(); e.stopPropagation()
+    const g = ganttRef.current
+    if (!g) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    tlDrag.current = { pointerId: e.pointerId, startX: e.clientX, startLeft: g.scrollLeft }
+    e.currentTarget.classList.add('dragging')
+  }
+  const onThumbPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = tlDrag.current, m = tlMetrics()
+    if (!drag || drag.pointerId !== e.pointerId || !m) return
+    m.g.scrollLeft = drag.startLeft + (e.clientX - drag.startX) * m.range / m.free
+  }
+  const endThumbDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (tlDrag.current?.pointerId !== e.pointerId) return
+    tlDrag.current = null
+    e.currentTarget.classList.remove('dragging')
+  }
+  // Clicking the empty track jumps one visible page toward the click.
+  const onTrackPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || e.target !== e.currentTarget) return
+    const m = tlMetrics(), thumb = tlThumbRef.current
+    if (!m || !thumb) return
+    const thumbBox = thumb.getBoundingClientRect()
+    const page = Math.max(DAY_COL, m.trackW - DAY_COL)
+    m.g.scrollLeft += e.clientX < thumbBox.left ? -page : page
   }
 
   // Close the image preview modal with Escape
@@ -892,7 +940,7 @@ export default function GanttPage() {
           borderRadius:'16px', boxShadow:'var(--shadow-sm)', overflow:'hidden',
           display:'flex', flexDirection:'column',
         }}>
-          <div ref={ganttRef} onScroll={syncFromGantt} style={{ flex:1, minHeight:0, overflowX:'hidden', overflowY:'auto' }}>
+          <div ref={ganttRef} className="chart-scroll" onScroll={syncFromGantt} style={{ flex:1, minHeight:0, overflowX:'hidden', overflowY:'auto' }}>
             <table style={{ borderCollapse:'separate', borderSpacing:0, tableLayout:'fixed', width:`${totalW}px` }}>
               <colgroup>
                 <col style={{ width:`${W.num}px` }} />
@@ -1128,10 +1176,19 @@ export default function GanttPage() {
               <div style={{ width:`${leftW}px`, flexShrink:0, borderRight:`2px solid ${P.gold}` }} />
               <div
                 ref={hScrollRef}
-                onScroll={syncFromBar}
-                style={{ width:`${ganttViewW - leftW}px`, overflowX:'auto', overflowY:'hidden' }}
+                className="tl-track"
+                onPointerDown={onTrackPointerDown}
+                style={{ width:`${ganttViewW - leftW}px` }}
               >
-                <div style={{ width:`${dayColumns.length * DAY_COL}px`, height:'1px' }} />
+                <div
+                  ref={tlThumbRef}
+                  className="tl-thumb"
+                  onPointerDown={onThumbPointerDown}
+                  onPointerMove={onThumbPointerMove}
+                  onPointerUp={endThumbDrag}
+                  onPointerCancel={endThumbDrag}
+                  onLostPointerCapture={endThumbDrag}
+                />
               </div>
             </div>
           )}

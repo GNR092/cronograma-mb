@@ -161,6 +161,50 @@ body {
   background: var(--gold);
   background-clip: padding-box;
 }
+/* Chart scrollbars (rows + timeline): wider and with a visible track, so they're
+   easy to grab and drag with the mouse. */
+@supports not selector(::-webkit-scrollbar) {
+  .chart-scroll { scrollbar-width: auto; }
+}
+.chart-scroll::-webkit-scrollbar {
+  height: 16px;
+  width: 16px;
+}
+.chart-scroll::-webkit-scrollbar-track {
+  background: rgba(127, 127, 127, 0.10);
+  border-radius: 999px;
+}
+.chart-scroll::-webkit-scrollbar-thumb {
+  border-width: 3px;
+}
+/* Hand-drawn timeline scrollbar (see the drag handlers in app/page.tsx). */
+.tl-track {
+  position: relative;
+  height: 16px;
+  background: rgba(127, 127, 127, 0.10);
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.tl-thumb {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--scroll-thumb);
+  cursor: grab;
+  touch-action: none;
+  transition: background-color .15s;
+}
+.tl-thumb:hover,
+.tl-thumb.dragging {
+  background: var(--gold);
+}
+.tl-thumb.dragging {
+  cursor: grabbing;
+}
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
