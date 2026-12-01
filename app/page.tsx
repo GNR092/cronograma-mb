@@ -288,6 +288,7 @@ export default function GanttPage() {
   const [form,           setForm]           = useState<{name:string;startDate:string;duration:number|'';notes:string;changeNote:string;completed:boolean;completedAt:string;archived:boolean}>({name:'',startDate:'',duration:5,notes:'',changeNote:'',completed:false,completedAt:'',archived:false})
   const [expandedNames,  setExpandedNames]  = useState<Set<string>>(new Set())
   const [theme,          setTheme]          = useState<'light'|'dark'>('light')
+  const [today,          setToday]          = useState(todayYMD)
   const [infoTaskId,     setInfoTaskId]     = useState<string | null>(null)
   const [colorMenuOpen,  setColorMenuOpen]  = useState(false)
   const [mounted,        setMounted]        = useState(false)
@@ -454,6 +455,13 @@ export default function GanttPage() {
     m.g.scrollLeft += e.clientX < thumbBox.left ? -page : page
   }
 
+  // A page left open overnight rolls over to the new day: the timeline gains
+  // today's column and "Hoy" moves, without reloading.
+  useEffect(() => {
+    const id = setInterval(() => setToday(t => (t === todayYMD() ? t : todayYMD())), 60_000)
+    return () => clearInterval(id)
+  }, [])
+
   // Close the image preview modal with Escape
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPreviewFile(null) }
@@ -466,9 +474,11 @@ export default function GanttPage() {
   const archivedTasks = tasks.filter(t => t.archived)
   const visibleTasks  = tasks.filter(t => !t.archived)
 
-  const allYMDs = visibleTasks.flatMap(t => [t.startDate, endDateOf(t.startDate, t.duration)])
-  const minYMD  = allYMDs.length ? allYMDs.reduce((a,b) => a<b?a:b) : todayYMD()
-  const maxYMD  = allYMDs.length ? allYMDs.reduce((a,b) => a>b?a:b) : todayYMD()
+  // The timeline ends today: future days are not shown, and a new column appears
+  // each day. It starts at the earliest task date (or today, if every task is upcoming).
+  const startYMDs = visibleTasks.map(t => t.startDate)
+  const maxYMD  = today
+  const minYMD  = startYMDs.reduce((a,b) => a<b?a:b, today)
 
   const dayColumns: string[] = []
   const cur = parseLocal(minYMD), endD = parseLocal(maxYMD)
@@ -508,7 +518,7 @@ export default function GanttPage() {
   }
 
   const isWeekend = (ymd: string) => { const d = parseLocal(ymd); return d.getDay()===0||d.getDay()===6 }
-  const isToday   = (ymd: string) => ymd === todayYMD()
+  const isToday   = (ymd: string) => ymd === today
   const isActive  = (task: Task, ymd: string) => !isWeekend(ymd) && ymd >= task.startDate && ymd <= endDateOf(task.startDate, task.duration)
 
   // ── Auth & CRUD ──────────────────────────────────────────────────────────────
@@ -973,7 +983,11 @@ export default function GanttPage() {
                         borderBottom:`1px solid ${P.gridLine}`, borderRight:`1px solid ${P.gridLine}`,
                         whiteSpace:'nowrap',
                       }}>
-                        {grp.label}
+                        {/* A month with only a few visible days (e.g. the current one
+                            early in the month) gets a shorter label that fits. */}
+                        {grp.count >= 4 ? grp.label
+                          : grp.count >= 2 ? `${MONTH_AB[parseLocal(grp.firstYmd).getMonth()]} ${String(parseLocal(grp.firstYmd).getFullYear()).slice(2)}`
+                          : MONTH_AB[parseLocal(grp.firstYmd).getMonth()]}
                       </th>
                     )
                   })}
